@@ -14,8 +14,11 @@
   // DeerFlow's workspace has a sidebar, the chat and a side panel for files: wider than 800x600,
   // and still inside a 1280x800 screen (Dopame puts a new window's corner at about 272,74).
   "size": [1000, 640],
-  // The chat page (Next.js, React, streamed Markdown, code highlighting) is a large page.
-  "heapMb": 512,
+  // The chat page (Next.js, React, streamed Markdown, code highlighting) is a large page. Dopame OS
+  // also sizes the app's sandbox from this: 4 times heapMb, at most 4 GiB (acdes run.md, 资源上限),
+  // and the sandbox holds the window and the backend (gateway, web client, the code the agent runs):
+  // 1024 gives it the 4 GiB, where 512 gave 2 GiB and a long research task went to 1.17 GB.
+  "heapMb": 1024,
   "backend": {
     "entry": "src/server.ts",
     // DeerFlow built by scripts/build-deerflow.sh (not in git): the bundled CPython 3.12 with

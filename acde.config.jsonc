@@ -29,12 +29,154 @@
     // One backend for the app: the gateway holds the conversations that are running.
     "lifetime": "app"
   },
-  // fs: on a system whose file dialog does not come up (the NixOS-based image of 2026-12-07), the
-  // paperclip's 上传文件 opens a list of these three folders instead (src/window/file-list.js), which
-  // reads the files picked there. Nothing is written to them.
+  // fs: the person's 文档, 下载 and 桌面. Downloads are written into 下载 (a Dopame window saves none,
+  // src/window/desktop.js); the actions analyze_files reads files from these folders and save_file
+  // writes into them (src/window/actions.js); on a system whose file dialog does not come up (the
+  // NixOS-based image of 2026-12-07), the paperclip's 上传文件 opens a list of them instead
+  // (src/window/file-list.js).
   "capabilities": { "fs": { "roots": ["documents", "downloads", "desktop"] } },
   "optional": [],
   "services": [],
   "requests": [],
-  "schemes": []
+  "schemes": [],
+  // The file manager's 打开方式 offers DeerFlow for these: the file goes into a new chat's message box,
+  // ready for a question. A folder (inode/directory) opened with DeerFlow (acde:open) goes in with its
+  // files, as a zip when it has more than ten or subfolders (src/window/desktop.js).
+  "mimeTypes": [
+    "application/pdf",
+    "text/csv",
+    "text/tab-separated-values",
+    "text/plain",
+    "text/markdown",
+    "application/json",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "inode/directory"
+  ],
+  // What the system agent (总管) and other agents can ask DeerFlow to do; handled in the window's page
+  // (src/window/actions.js) through DeerFlow's own HTTP API, as the person signed in there. A
+  // conversation started this way is an ordinary one: it is in the window's list and can go on there.
+  "actions": [
+    {
+      "name": "ask",
+      "description": "让 DeerFlow 的研究智能体在一个新对话里完成一个问题或任务：会联网搜索、读网页、写并运行代码（Python 沙箱），等它做完后返回回答、它生成的文件和对话编号。适合调研、对比、写报告、算数据。要几十秒到几分钟。DeerFlow 窗口里要已登录。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "question": { "type": "string", "description": "要问的问题或要做的任务，照对人说的写，例如「调研 SQLite 最新稳定版：版本号、发布日期、三个主要变化，附来源链接」" },
+          "mode": { "type": "string", "enum": ["flash", "thinking", "pro", "ultra"], "description": "可选。flash 最快；thinking 先想再答；pro 先列计划再做；ultra 还会分派子智能体。默认用窗口里选的模式" }
+        },
+        "required": ["question"],
+        "additionalProperties": false
+      },
+      "longRunning": true
+    },
+    {
+      "name": "analyze_files",
+      "description": "把「文档」「下载」「桌面」里的文件（PDF、CSV、Excel、Word、文本等，最多 10 个）交给 DeerFlow，在一个新对话里按要求分析：总结文档、算表格、画图。返回回答、生成的文件和对话编号。DeerFlow 窗口里要已登录。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "folder": { "type": "string", "enum": ["documents", "downloads", "desktop"], "description": "文件所在的文件夹：documents 文档，downloads 下载，desktop 桌面" },
+                "path": { "type": "string", "description": "文件在这个文件夹里的相对路径，例如 sales.csv 或 报告/memo.pdf" }
+              },
+              "required": ["folder", "path"],
+              "additionalProperties": false
+            }
+          },
+          "question": { "type": "string", "description": "要它对这些文件做什么，例如「总结这份文档，再按 CSV 算各城市的增长率，画一张柱状图」" },
+          "mode": { "type": "string", "enum": ["flash", "thinking", "pro", "ultra"], "description": "可选，同 ask" }
+        },
+        "required": ["files", "question"],
+        "additionalProperties": false
+      },
+      "longRunning": true
+    },
+    {
+      "name": "follow_up",
+      "description": "在 DeerFlow 已有的一个对话里接着问：智能体记得这个对话里之前的内容、上传的文件和它生成的文件。conversation_id 来自 ask、analyze_files 或 list_conversations。返回回答和这次新生成的文件。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": { "type": "string", "description": "对话编号" },
+          "question": { "type": "string", "description": "接着问的问题" },
+          "mode": { "type": "string", "enum": ["flash", "thinking", "pro", "ultra"], "description": "可选，同 ask" }
+        },
+        "required": ["conversation_id", "question"],
+        "additionalProperties": false
+      },
+      "longRunning": true
+    },
+    {
+      "name": "list_conversations",
+      "description": "列出 DeerFlow 里的对话（最近更新的在前）：对话编号、标题、更新时间、是否还在做。可以按标题里的字搜索。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "最多列几条，默认 10" },
+          "search": { "type": "string", "description": "可选，只列标题里有这些字的对话" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_conversation",
+      "description": "读 DeerFlow 一个对话的内容：最后几条问与答（不含中间的工具步骤）和这个对话里智能体生成的文件。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": { "type": "string", "description": "对话编号" },
+          "last": { "type": "integer", "minimum": 1, "maximum": 50, "description": "读最后几条消息，默认 10" }
+        },
+        "required": ["conversation_id"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "save_file",
+      "description": "把 DeerFlow 对话里智能体生成的一个文件（报告、表格、图片、脚本）存进「文档」「下载」或「桌面」下的 DeerFlow 文件夹；同名时另起名字，不覆盖已有文件。返回存到的位置。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": { "type": "string", "description": "对话编号" },
+          "file": { "type": "string", "description": "文件名（如 report.md）或 ask / read_conversation 返回的 path" },
+          "folder": { "type": "string", "enum": ["documents", "downloads", "desktop"], "description": "存到哪个文件夹，默认 documents（文档）" }
+        },
+        "required": ["conversation_id", "file"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export_word",
+      "description": "把一个 DeerFlow 对话导出成 Word 文档（.docx）：标题、每个问题和回答（保留标题、列表、表格、代码块、链接），智能体画的图（PNG / JPEG）、它写成文件的 Markdown 报告和生成的文件清单。存进「文档」「下载」或「桌面」下的 DeerFlow 文件夹，不覆盖已有文件。返回存到的位置。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": { "type": "string", "description": "对话编号" },
+          "folder": { "type": "string", "enum": ["documents", "downloads", "desktop"], "description": "存到哪个文件夹，默认 documents（文档）" }
+        },
+        "required": ["conversation_id"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "open_conversation",
+      "description": "在 DeerFlow 窗口里打开一个对话，给用户看。",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "conversation_id": { "type": "string", "description": "对话编号" } },
+        "required": ["conversation_id"],
+        "additionalProperties": false
+      }
+    }
+  ]
 }

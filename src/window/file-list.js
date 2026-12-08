@@ -52,6 +52,15 @@
       rule.startsWith('.') ? lower.endsWith(rule) : rule.endsWith('/*') ? type.startsWith(rule.slice(0, -1)) : type === rule)
   }
 
+  // A folder to hand to DeerFlow (the window menu's 打开文件夹…, src/window/desktop.js): this list,
+  // showing folders. Resolves with {root, path, name}, or null when it is closed.
+  window.__dopamePickFolder = async () => {
+    const { fs } = await import('acde:fs')
+    const roots = (await fs.roots()).filter((root) => root.source === 'place' && root.mode !== 'unavailable')
+    const picked = await pick(fs, roots, { folder: true, multiple: false, accept: '' })
+    return picked && picked[0] ? picked[0] : null
+  }
+
   let busy = false
   async function openFor(input) {
     if (busy) return
@@ -88,8 +97,11 @@
 
   // The list: a place's subfolders and the files the input takes. Resolves with the files picked
   // ([{root, path, name, size, modifiedMs}]), or with nothing when it is closed.
+  // With input.folder, a folder is picked instead: the list shows folders only and resolves with
+  // [{root, path, name}] for the folder it is in when 选这个文件夹 is clicked.
   function pick(fs, roots, input) {
-    const several = input.multiple
+    const folderMode = input.folder === true
+    const several = !folderMode && input.multiple
     return new Promise((resolve) => {
       document.getElementById('dopame-file-list')?.remove()
       const make = (tag, style, text) => {
@@ -110,8 +122,9 @@
         + `background:${c.bg};border-radius:12px;box-shadow:0 12px 48px rgba(0,0,0,.3)`)
       box.setAttribute('role', 'dialog')
       box.setAttribute('aria-modal', 'true')
-      box.setAttribute('aria-label', t('选择文件', 'Choose files'))
-      const head = make('div', 'padding:14px 16px 8px;font-weight:600;font-size:16px', several ? t('选择文件（可多选）', 'Choose files') : t('选择文件', 'Choose a file'))
+      box.setAttribute('aria-label', folderMode ? t('选择文件夹', 'Choose a folder') : t('选择文件', 'Choose files'))
+      const head = make('div', 'padding:14px 16px 8px;font-weight:600;font-size:16px',
+        folderMode ? t('选择文件夹', 'Choose a folder') : several ? t('选择文件（可多选）', 'Choose files') : t('选择文件', 'Choose a file'))
       const tabs = make('div', 'display:flex;gap:6px;padding:0 16px 8px')
       const where = make('div', `display:flex;align-items:center;gap:8px;padding:6px 16px;border-top:1px solid ${c.line};border-bottom:1px solid ${c.line};background:${c.soft};color:${c.muted};min-height:36px`)
       const list = make('div', 'flex:1;overflow-y:auto;padding:4px 8px')
@@ -122,7 +135,7 @@
       const add = make('button', plain + `padding:6px 14px;border-radius:6px;background:${c.strong};color:${c.strongFg}`)
       add.dataset.add = ''
       foot.append(hint, cancel)
-      if (several) foot.append(add)
+      if (several || folderMode) foot.append(add)
       box.append(head, tabs, where, list, foot)
       veil.append(box)
 
@@ -150,8 +163,16 @@
       addEventListener('keydown', onKey, true)
       veil.addEventListener('mousedown', (event) => { if (event.target === veil) done() })
       cancel.addEventListener('click', () => done())
-      add.addEventListener('click', () => { if (chosen.size) done([...chosen.values()]) })
+      add.addEventListener('click', () => {
+        if (folderMode) done([{ root: root.id, path, name: path ? path.split('/').pop() : root.label }])
+        else if (chosen.size) done([...chosen.values()])
+      })
       const refreshFoot = () => {
+        if (folderMode) {
+          hint.textContent = t('进到要交给 DeerFlow 的文件夹，再点「选这个文件夹」。', 'Go into the folder, then click Choose this folder.')
+          add.textContent = t('选这个文件夹', 'Choose this folder')
+          return
+        }
         hint.textContent = several
           ? (chosen.size ? t(`已选 ${chosen.size} 个文件`, `${chosen.size} chosen`) : t('点文件选中，再点「添加」。', 'Click files to choose them, then Add.'))
           : t('点一个文件就会添加它。', 'Click a file to add it.')
@@ -199,7 +220,7 @@
         if (mine !== asked) return
         const byName = (a, b) => a.name.localeCompare(b.name)
         const folders = entries.filter((entry) => entry.kind === 'directory' && !entry.name.startsWith('.')).sort(byName)
-        const files = entries.filter((entry) => entry.kind !== 'directory' && !entry.name.startsWith('.') && accepts(input, entry.name)).sort(byName)
+        const files = folderMode ? [] : entries.filter((entry) => entry.kind !== 'directory' && !entry.name.startsWith('.') && accepts(input, entry.name)).sort(byName)
         const rows = [
           ...folders.map((entry) => {
             const item = row(`${entry.name}`, t('文件夹', 'Folder'), () => { path = path ? `${path}/${entry.name}` : entry.name; render() })
@@ -223,7 +244,7 @@
             return item
           }),
         ]
-        if (!rows.length) rows.push(make('div', `padding:16px 10px;color:${c.muted}`, t('这里没有可以添加的文件。', 'No files to add here.')))
+        if (!rows.length) rows.push(make('div', `padding:16px 10px;color:${c.muted}`, folderMode ? t('这里没有子文件夹。', 'No folders in here.') : t('这里没有可以添加的文件。', 'No files to add here.')))
         list.replaceChildren(...rows)
         const first = list.querySelector('button')
         if (first) first.focus()

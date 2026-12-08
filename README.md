@@ -32,6 +32,8 @@ curl -fsSL https://raw.githubusercontent.com/0x00-Migration/app-deer-flow-eileen
 
 里面是 `config.yaml`（DeerFlow 的配置，含模型）、`extensions_config.json`（「能力中心」里技能和 MCP 服务的开关，第一次打开时写出，见「与原项目不同」里画图那一条）、`.deer-flow/`（SQLite 数据库：账号、对话、运行记录；每个对话的上传文件和输出文件）、`deer-flow.log`（DeerFlow 的日志）。
 
+数据目录之外，DeerFlow 只写你的「下载」文件夹（点「下载」、导出 Markdown / JSON 存的文件）、「文档/DeerFlow」（导出的 Word）和总管的 `save_file` / `export_word` 指定的文件夹（「文档」「下载」或「桌面」下的 `DeerFlow` 文件夹）；交给它的文件夹只读、不改；「用 DeerFlow 打开」时 DeerFlow 正在启动的那几秒，文件暂存在系统给应用的私有文件夹（`~/.local/share/acde/files/deer-flow/opened/`），附上后删掉。
+
 ## 配置模型
 
 DeerFlow 需要一个**支持工具调用**（function calling）的、OpenAI 兼容的对话接口：vLLM、llama.cpp 的 `llama-server`、Ollama 的 `/v1`、LM Studio，或者在线服务都可以。包里不带模型，第一次打开后 `config.yaml` 里是占位的地址，这时对话会报连不上。
@@ -64,10 +66,15 @@ curl -fsSL https://raw.githubusercontent.com/0x00-Migration/app-deer-flow-eileen
 界面和原版一样：工作区在中文系统上显示中文，注册和登录页是英文（原版如此）。
 
 1. **注册 / 登录**：第一次打开填邮箱、密码（至少 8 位）建管理员；勾着「保持登录」，下次打开直接进工作区。「设置和更多 › 设置 › 账号」里退出登录，之后打开是登录页。
-2. **联网研究**：在输入框里直接问，比如「调研 Python 最新稳定版：版本号、发布日期、三个主要新特性，附来源链接」。DeerFlow 会搜索、打开网页、写成报告，回答末尾列出来源，「使用了 N 个来源」可以展开看。长报告会写成文件放在右侧的文件面板里，可以下载。
+2. **联网研究**：在输入框里直接问，比如「调研 Python 最新稳定版：版本号、发布日期、三个主要新特性，附来源链接」。DeerFlow 会搜索、打开网页、写成报告，回答末尾列出来源，「使用了 N 个来源」可以展开看。长报告会写成文件放在右侧的文件面板里，点「下载」存进「下载」文件夹。
 3. **写代码并在沙箱里跑**：比如「写一个 Python 脚本算 1 到 1000 的素数个数和它们的和，运行它，把结果存成 CSV」。DeerFlow 会写脚本、在沙箱里运行、把输出文件给你。
 4. **上传文件分析**：点输入框下面的回形针，在弹出的面板里选「上传文件」，选 PDF、CSV、Excel、Word 等文件（可以一次选多个），再问问题，比如「总结这份备忘录，再用 CSV 算各城市的季度增长率，画一张折线图」。基于 NixOS 的镜像上系统的文件选择框出不来，这一步弹出的是 DeerFlow 自带的文件列表：上面切换「桌面 / 文档 / 下载」，点文件选中（可多选），再点「添加」，之后和原版一样（见「为 Dopame OS 做的适配」最后一行）。
 5. **关掉再打开**：左侧「对话」里是所有历史对话，点开可以接着问，之前上传和生成的文件都在。
+6. **用 DeerFlow 打开文件，交给它整个文件夹**：在文件管理器里对 PDF、CSV、Excel、Word 等文件选「打开方式 › DeerFlow」，文件直接附在一个新对话的输入框里，输入问题发送即可；整个文件夹从文件管理器拖进 DeerFlow 窗口，或用窗口菜单「文件 › 打开文件夹…」（见「新功能」）。
+7. **导出成 Word**：对话页右上角「导出 › 导出为 Word（存到「文档」）」，对话连同表格和图存成 .docx，放在「文档/DeerFlow」里（见「新功能」）。
+8. **让总管来用**：对系统的总管说「用 DeerFlow 调研……」「让 DeerFlow 分析文档里的 sales.csv」，总管调用 DeerFlow 的操作完成，结果和生成的文件也能让它存进「文档」（见「总管」）。
+
+下载的文件、导出的 Markdown / JSON 都存进「下载」文件夹，导出的 Word 存进「文档/DeerFlow」，右下角会提示存成了什么名字。
 
 更多玩法（技能、子智能体、记忆、定时任务、项目）见原项目的文档；本包里哪些没带，见「与原项目不同」。
 
@@ -110,12 +117,15 @@ DeerFlow 的代码一行没改。本仓库的文件：
 | `acde.config.jsonc` | Dopame 的应用清单：id `deer-flow`、窗口 1000×640、入口 `/`、后端 `src/server.ts` |
 | `src/server.ts` | 后端入口（在 Bun 上运行）：启动 DeerFlow 的 Python 网关和 Next.js 网页服务，在同一个地址上按 DeerFlow 自带的 nginx 配置分流；处理 Dopame 窗口和浏览器不一样的几处；关窗口不打断正在写的回答（见下一节）；第一次启动时在数据目录写出 `config.yaml` 和 `extensions_config.json`（见「与原项目不同」） |
 | `scripts/build-deerflow.sh` | 从 `upstream/` 构建 Python 网关（带 CPython 3.12）和网页（见「从源码打包」） |
-| `src/window/file-list.js` | 没有系统文件选择框的镜像上（基于 NixOS 的那个）代替它的文件列表，由 `src/server.ts` 注入页面（见下一节） |
+| `src/window/actions.js` | 总管和别的智能体能调用的操作（清单里的 `actions`）的处理函数，由 `src/server.ts` 注入页面（见「总管」） |
+| `src/window/desktop.js` | 下载存进「下载」文件夹、「用 DeerFlow 打开」的文件和文件夹放进新对话、「导出为 Word」菜单项、窗口菜单、给没有名字的按钮补名字，由 `src/server.ts` 注入页面（见下一节和「新功能」「总管」） |
+| `src/window/word.js` | 把一个对话写成 Word 文档（.docx，不用任何库），给「导出为 Word」和操作 `export_word` 用；里面的 zip 写法也用来把文件夹打包，由 `src/server.ts` 注入页面（见「新功能」） |
+| `src/window/file-list.js` | 没有系统文件选择框的镜像上（基于 NixOS 的那个）代替它的文件列表（也用来选文件夹），由 `src/server.ts` 注入页面（见下一节） |
 | `scripts/readabilipy-js/` | readabilipy（DeerFlow 抓网页正文用的库）的 Node 依赖：版本和锁文件，构建时装进包里（见下面「与原项目不同」） |
 | `scripts/make-config.py` | 生成首次启动写进数据目录的 `config.yaml`：DeerFlow 自己的 `config.example.yaml` 改三处（见下面「与原项目不同」），并检查改后的结果 |
 | `scripts/set-model.sh` | 给用户改模型的脚本（见「配置模型」） |
 | `install.sh` | 一行安装（见「怎么装」） |
-| `scripts/test-package.sh`、`e2e/` | 打包测试：用替身模型按 Dopame 的方式启动安装包，测核心功能和数据保留（见「核心功能怎么验」） |
+| `scripts/test-package.sh`、`e2e/` | 打包测试：用替身模型按 Dopame 的方式启动安装包，测核心功能、总管能调用的操作和数据保留（见「核心功能怎么验」） |
 | `icon.svg` | 图标：DeerFlow 自己的鹿（`frontend/public/images/deer.svg`）放在一块底板上 |
 
 ### 为 Dopame OS 做的适配
@@ -136,9 +146,10 @@ DeerFlow 的代码一行没改。本仓库的文件：
 | Web Animations 的 `Animation.startTime` 只能读，不能赋值（浏览器里可读可写） | 页面里的动画库（motion）给它赋值时抛出未处理的 `TypeError: Cannot set property startTime of #<Animation> which has only a getter`，控制台里有报错 | 注入脚本，补一个和浏览器一样效果的赋值：把动画的 `currentTime` 设成时间线从那一刻起走过的时间（乘以播放速度）；引擎有自己的实现时不改 |
 | Next.js 的路由向 `/` 要 RSC 数据时，`/` 是重定向 | 退出登录后（`router.push("/")`）窗口停在空白的工作区 | `/` 收到 RSC 请求时回一个纯文本响应，Next.js 认出不是 RSC 数据，就改用整页加载，`/` 再按上面的办法跳到 `/workspace`，未登录时到登录页 |
 | 基于 NixOS 的镜像上，应用要系统的文件选择框时什么也不出现（系统日志 `file chooser: fs.pick: no FileChooser portal`：系统的 `xdg-desktop-portal` 服务起不来） | 回形针 › 上传文件没有任何反应，文件传不进去，核心功能「上传文件分析」用不了 | 只在这个镜像上（后端看到系统的 nix-ld 目录时），页面里多注入 `src/window/file-list.js`：文件输入框的 `click()` 改为打开一个自带的列表，列出「桌面」「文档」「下载」（经系统给应用的文件接口 `acde:fs` 只读访问，清单里声明了这三个文件夹）；选中的文件放回同一个输入框并触发 `change`，后面的检查和上传都是 DeerFlow 自己的。别的镜像上仍是系统的选择框。环境变量 `DEERFLOW_FILE_LIST=own` / `system` 可以强制选一种 |
+| Dopame 的窗口没有标签页，也不保存下载（平台对下载回 501「现在不存文件」） | 文件面板的「下载」按 `target="_blank"` / `window.open` 打开文件地址，窗口直接跳到这个文件、离开了工作区，文件也没存下；「导出 › 导出为 Markdown / JSON」、整次运行的文件打包、技能和记忆的导出用 Blob 加 `download` 属性的链接，点了没有任何反应 | 注入 `src/window/desktop.js`：这两种下载都改成在页面里取到文件内容，经 `acde:fs` 写进用户的「下载」文件夹（清单里声明了它），同名时另起名字（`primes (2).csv`），右下角提示「已存到「下载」文件夹：…」。窗口不再跳走 |
 | 应用沙箱里没有 DNS，联网只能走系统给的代理（环境变量 `HTTP_PROXY` / `HTTPS_PROXY`，`127.0.0.1:3128`） | Python 和 curl 认这个变量，研究功能正常；但 Node 自带的 `fetch` 默认不认，图表技能的 `node scripts/generate.js` 报 `fetch failed`（`EAI_AGAIN`），智能体每次画图都要白试几分钟再改用 Python | 网关的环境里加 `NODE_USE_ENV_PROXY=1`（Node 22.21 / 24.5 起支持；12-05 镜像带 Node 26、NixOS 镜像带 Node 24），智能体跑的命令继承它，Node 也走系统代理 |
 
-`backdrop-filter`、preload、`display: table`、`adoptedStyleSheets`、`Animation.startTime` 和 NixOS 文件列表这几条注入的样式和脚本，只在转发 HTML 页面时插进 `</head>` 前面（`<style data-dopame-os>`、`<script data-dopame-os>`），别的请求原样转发。普通浏览器里这些改动不起作用也不碍事。
+`backdrop-filter`、preload、`display: table`、`adoptedStyleSheets`、`Animation.startTime`、下载和 NixOS 文件列表这几条注入的样式和脚本，以及「新功能」「总管」用到的 `src/window/word.js`、`src/window/actions.js`、`src/window/desktop.js`，只在转发 HTML 页面时插进 `</head>` 前面（`<style data-dopame-os>`、`<script data-dopame-os>`），别的请求原样转发。普通浏览器里这些改动不起作用也不碍事（没有 `acde:` 模块时什么都不做）。
 
 ### 与原项目不同
 
@@ -175,11 +186,13 @@ DeerFlow 的代码一行没改。本仓库的文件：
 
 1. **注册本地账号并登录**：第一次打开是「Create admin account」页，填邮箱和至少 8 位的密码，点「Create Admin Account」→ 一两秒内进入工作区（新对话页）。「设置和更多 › 设置 › 账号」里退出登录 → 回到登录页；用同一组邮箱密码登录 → 回到工作区。
 2. **联网研究**：新对话里问「调研 SQLite 最新稳定版：版本号、发布日期、三个主要变化，附来源链接」→ 几十秒到几分钟后得到一份报告，正文或末尾有来源链接，「使用了 N 个来源」可以展开。
-3. **写代码并在沙箱里运行**：问「写一个 Python 脚本算 1 到 1000 的素数个数和它们的和，运行它，把结果存成 CSV」→ 对话里能看到智能体运行脚本的步骤，回答是 168 个、和 76127；右侧文件面板里有脚本和 CSV，可以查看、下载。
-4. **上传 PDF 或 CSV 分析**：回形针 › 上传文件，选一个 PDF 和一个 CSV（基于 NixOS 的镜像上弹出的是自带文件列表，在「文档」等文件夹里点选后点「添加」），问「总结这份文档，再按 CSV 算各城市的增长率，画一张柱状图」→ 总结与文档内容一致，增长率算对，图（PNG，在本机用 matplotlib 画）在文件面板里可以下载。
+3. **写代码并在沙箱里运行**：问「写一个 Python 脚本算 1 到 1000 的素数个数和它们的和，运行它，把结果存成 CSV」→ 对话里能看到智能体运行脚本的步骤，回答是 168 个、和 76127；右侧文件面板里有脚本和 CSV，可以查看；点 CSV 的「下载」→ 右下角提示「已存到「下载」文件夹：…」，「下载」文件夹里有这个文件。
+4. **上传 PDF 或 CSV 分析**：回形针 › 上传文件，选一个 PDF 和一个 CSV（基于 NixOS 的镜像上弹出的是自带文件列表，在「文档」等文件夹里点选后点「添加」），问「总结这份文档，再按 CSV 算各城市的增长率，画一张柱状图」→ 总结与文档内容一致，增长率算对，图（PNG，在本机用 matplotlib 画）在文件面板里，点「下载」存进「下载」文件夹。
 5. **关掉再打开，接着问**：关掉窗口，再从启动器打开 → 仍是登录状态，左侧「对话」里刚才的对话都在；点开第 4 条的对话追问一个要用到前面数据的问题 → 答案用的是这个对话里的数和文件。
 
 连着走两遍也一样：第二遍在第一遍留下的账号和对话上做（第 1 条改成直接登录）。下面是自动测试和每次在虚拟机里实测的记录。
+
+12-08 晚之前的记录里写的「可下载」，是指文件的下载地址能取到这个文件（`e2e/core-api.ts` 和实测里都这样查）；那时在 Dopame 的窗口里点「下载」，窗口会跳到这个文件、并不保存（见「为 Dopame OS 做的适配」的下载一行），12-08 晚的版本起才存进「下载」文件夹。
 
 ### 自动测试（CI 每次推送都跑）
 
@@ -190,14 +203,32 @@ DeerFlow 的代码一行没改。本仓库的文件：
 2. 第一次启动写出的 `extensions_config.json` 里图表技能是关的；新装要求先建账号；建管理员后已登录；`/workspace` 进到新对话页。
 3. 新建对话，智能体用模型的话回答。
 4. 上传一个 CSV；智能体在沙箱里运行 Python 读这个文件、算出合计、写出 `total.txt` 并展示；回答里有结果；这个文件能下载。
-5. 像刷新页面那样重启后端（只重启前端进程）：5 秒内恢复，引擎没有重启；原来的登录还有效，用密码能登录，对话还在列表里，消息还在，智能体在同一个对话里接着做、能读到之前写的文件。
-6. 像关掉应用那样一次杀掉全部进程，在同一个数据目录上重新启动，再查一遍第 5 条。
+5. 总管能调用的操作（`e2e/actions.ts`）：按页面里的脚本原样加载 `src/window/word.js` 和 `src/window/actions.js`，经它注册的处理函数调用（`acde:actions`、`acde:fs` 用替身）：清单声明的操作都有处理函数、没有多的；`ask` 新建对话并回答；`analyze_files` 从「文档」读一个 CSV 上传，智能体在沙箱里用 Python 算出合计并写出文件，返回里有这个文件，进度报出步骤；`follow_up` 在同一个对话里接着做；`list_conversations` 列出这两个对话；`read_conversation` 读出问与答；`save_file` 存进 `文档/DeerFlow`，再存一次另起名字；智能体画一张 PNG、写一份带表格的 Markdown 报告后，`export_word` 把这个对话导出成 `文档/DeerFlow` 里的 .docx，用 Python 的 zipfile 打开、解析每份 XML，查问题、回答、图、报告里的表格、代码和文件清单都在；对话不存在、文件不存在、空问题、`..` 出文件夹、未登录时回对应的错误。
+6. 像刷新页面那样重启后端（只重启前端进程）：5 秒内恢复，引擎没有重启；原来的登录还有效，用密码能登录，对话还在列表里，消息还在，智能体在同一个对话里接着做、能读到之前写的文件。
+7. 像关掉应用那样一次杀掉全部进程，在同一个数据目录上重新启动，再查一遍第 6 条。
 
-12-07 在一台 x86_64 的 Ubuntu 26.04 机器上对本次的安装包：全部通过（第 5 步后端 1 秒恢复，第 6 步 6 秒）。12-08 加上第 0 步后再跑（Node 22）：全部通过。
+12-07 在一台 x86_64 的 Ubuntu 26.04 机器上对本次的安装包：全部通过（重启后端那步 1 秒恢复，关掉再开那步 6 秒）。12-08 加上第 0 步后再跑（Node 22）：全部通过。12-08 晚加上第 5 步（总管的操作）后再跑：全部通过。12-08 夜第 5 步加上 `export_word` 后再跑：全部通过。
 
 ### 在 Dopame OS 虚拟机里用真实的鼠标键盘测
 
 `acdev vm`，屏幕 1280×800，模型是上面说的 `Qwen3.8-27B-Uncensored`。安装包是推送前在本地构建、和本次提交同一份代码（安装方式与「怎么装」相同，只是下载地址换成本地，用 `DEERFLOW_BASE_URL`）。点击和打字走的是 `acdev input`（12-05 镜像；基于 NixOS 的镜像上用和它配套的 acdev 1.2.3-ces.2，12-08 又换 1.2.3-ces.5 测了一遍；公开的 1.2.3 起不了那个镜像），或者 QEMU 送进客户机的鼠标键盘（12-03 镜像上 `acdev input` 找不到应用窗口，系统的文件选择框也只有这种办法能点到），和人操作走同一条路。12-08 下午那一轮用的是 `acdev act`：在窗口的无障碍树里找到按钮、链接、输入框，对它点击或打字（按键事件），启动器和关窗也一样。
+
+**12-08 夜，新功能 2–4（同一个镜像、acdev 1.2.3-ces.7，`KEEP_DATA=1` 覆盖安装；每次改完都先跑一遍上面的自动测试，全部通过）**：
+
+- 窗口菜单：DeerFlow 在前台时，屏幕顶上的菜单栏在「DeerFlow」右边多了「文件」，点开是新对话、打开文件…、打开文件夹…、导出为 Word（存到「文档」）、设置…；新对话页上「导出为 Word」是灰的，进到对话后可点。「设置…」打开设置对话框；「新对话」转到新对话页。把窗口缩到 720 宽（侧栏收成抽屉、页面上没有新对话链接）再试：五项照样可用，「新对话」照样跳转。
+- 打开文件夹：「文件 › 打开文件夹…」弹出自带列表的选文件夹模式（标题「选择文件夹」，只列文件夹），点进 `q4-sales` 再点「选这个文件夹」→ 输入框上是 `q4-sales.zip`，提示「已把文件夹「q4-sales」的 5 个文件打包成 q4-sales.zip 附上（保留子文件夹）」（`.cache` 里的隐藏文件没带）。问「解开这个压缩包，按 by-city 里的三张表算每个城市第四季度的合计，再和 summary.csv 对一下」→ 59 秒，智能体解压后用 Python 算出北京 480、上海 390、深圳 460，三城 1335，说明和 summary.csv 逐月一致，还读到 `notes.md` 里深圳 12 月促销的说明。
+- 拖进窗口：文件管理器和 DeerFlow 并排，把 `two-notes` 拖进 DeerFlow（`acdev act … drag`，按下、移动、松开）→ `a.txt`、`b.txt` 各自附上；再拖 `sales.csv` → 也附上（原版拖文件进来没反应）。在窄窗口的一个已有对话里拖进 `q4-sales` → 56 毫秒后 `q4-sales.zip` 附在这个对话的输入框上，没有跳到新对话。
+- 用 DeerFlow 打开文件夹：DeerFlow 关着时 `acdev open deer-flow /home/tester/Documents/q4-sales` → 约 10 秒后进到新对话，`q4-sales.zip` 附上，只附一份；开着时打开 `two-notes` → 两个文件附上。在窄窗口的对话页上打开 PDF → 转到新对话、PDF 附上。
+- 导出 Word：在 q4-sales 那个对话里点右上角「导出」→ 菜单是「导出为 Markdown | 导出为 JSON | 导出为 Word（存到「文档」）」，点最后一项 → 菜单关上，提示「已存到「文档」：DeerFlow/解开这个压缩包……docx」。侧栏里对下午那个画了饼图的对话点「更多 › 导出 › 导出为 Word」（当时打开的是别的页面）→ 存下的是那个对话：拷出来用 macOS 的快速预览渲染，标题、两轮问答、10 月销售额的表格都在，饼图 `october-sales-pie.png` 在回答里「饼图如下」的位置。同一个对话再导出 → `… (2).docx`。
+- `export_word`：`acdev action deer-flow export_word '{"conversation_id":"…","folder":"desktop"}' --session vm` → 0.2 秒返回 `saved_to: 桌面/DeerFlow/请总结这份备忘录的要点……docx`，`questions: 2`、`pictures: 1`，桌面上出现 `DeerFlow` 文件夹。
+- 文件管理器（这个镜像的「文件」）右键文件夹只有「打开」等，没有「打开方式…」（右键文件有），所以从文件管理器交文件夹用拖的（见「新功能」第 3 条）。
+
+**12-08 晚，加分项（同一个镜像、acdev 1.2.3-ces.7，`KEEP_DATA=1` 覆盖安装，账号和下午的对话都在）**：
+
+- 总管能调用（`acdev action … --session vm`，经系统总管批准，返回带 `untrusted: true`）：DeerFlow 关着时调 `read_conversation`，系统先打开它，7 秒返回下午那个对话最后两条问答和它的 `october-sales-pie.png`。`ask`「写一个 Python 脚本算 1 到 1000 的素数……存成 primes.csv」：47 秒，进度报到「第 3 步：展示文件」，回答 168 个、和 76127，`files` 里有 `primes.csv`。`save_file` 把它存进 `文档/DeerFlow/primes.csv`（客户机里 `head` 出 `count,168`、`sum,76127`）。`analyze_files` 交「文档」里的备忘录 PDF 和 `sales.csv`、要三句话总结和 10 月合计：26 秒，总结与原文一致，合计 415 万元。`follow_up` 问上海占比：41.0%。`list_conversations`、`open_conversation`（窗口转到那个对话）都正常。由操作启动的窗口在总管的工作台上（无障碍树里标 `[stage]`），不出现在你的桌面上，这是系统的安排。
+- 下载：从启动器打开 DeerFlow，进到素数那个对话，点「查看此对话的文件」› `primes.csv` 的「下载」（`acdev act` 按名字点）→ 窗口没有跳走，右下角提示「已存到「下载」文件夹：primes (2).csv」（之前已存过一份 `primes.csv`），「下载」文件夹里两个文件都在。「导出 › 导出为 Markdown」→ 存成以对话标题命名的 `.md`。
+- 用 DeerFlow 打开文件：DeerFlow 开着时 `acdev open deer-flow /home/tester/Documents/sales.csv` → 转到新对话，`sales.csv` 附在输入框上；问 10 月合计 → 22 秒，回答 415 万元，用的是上传的这个文件。关掉 DeerFlow 再打开备忘录 PDF → 10 秒后进到新对话，PDF 附在输入框上，只有一份（修之前每次启动页刷新都会再收到一次打开请求，附了三份）。
+- 无障碍树：逐页查新对话、对话、「对话」「能力中心」「定时任务」页和「设置和更多」菜单、设置对话框，看得见的可操作元素都有名字（补名字之前是「设置和更多」按钮和 GitHub 链接两个）。
 
 **12-08 下午，CES 版 acdev 1.2.3-ces.7（评审用的版本），最终的包完整走两遍**（用 ces.7 对本次提交的代码 `acdev check`、`acdev build`，`scripts/test-package.sh` 全部通过；镜像 `dopameos-20261205T104051Z-reexported`；删掉应用和数据后全新安装）：
 
@@ -274,12 +305,96 @@ DeerFlow 的代码一行没改。本仓库的文件：
 
 ## 新功能
 
-暂无。原版没有、本包加上的只有为了在 Dopame OS 上能用而做的适配（见「为 Dopame OS 做的适配」，比如基于 NixOS 的镜像上代替系统文件选择框的自带文件列表），不算新功能。
+原版是网页，下面这些它没有。为了在 Dopame OS 上能用而做的适配（下载存进「下载」文件夹、自带文件列表等，见「为 Dopame OS 做的适配」）不算在这里。
+
+### 1. 用 DeerFlow 打开文件
+
+**用途**：手边有一份 PDF、表格或文档要分析时，不用先开 DeerFlow、再点回形针、再在文件框里找一遍：在文件管理器里对它选「打开方式 › DeerFlow」，文件直接附在新对话的输入框里，打字提问就行。原版是网页，系统没法把文件交给它。
+
+**怎么做的**：清单的 `mimeTypes` 列出 PDF、CSV、TSV、纯文本、Markdown、JSON、Excel（xlsx、xls）、Word（docx）、PowerPoint（pptx），系统就在这些文件的「打开方式」里列出 DeerFlow，并把文件作为打开请求交给窗口。`src/window/desktop.js` 收到后取出文件，转到「新对话」，放进输入框的文件输入（和回形针选文件是同一个输入、同一个 `change` 事件，之后的检查和上传都是 DeerFlow 自己的）。DeerFlow 没在运行时也一样：系统先打开窗口，启动中的那几秒文件先暂存在应用自己的数据文件夹里，工作区出来后附上；还没登录时登录后附上。
+
+**怎么验**：
+1. DeerFlow 开着，在文件管理器里对「文档」里的 `sales.csv` 选「打开方式 › DeerFlow」（或在终端 `acdev open deer-flow ~/Documents/sales.csv`）→ DeerFlow 窗口转到新对话，输入框上方出现 `sales.csv` 附件，右下角提示「已附上 sales.csv，输入问题后发送」。
+2. 问「这个表里 10 月三个城市的销售额合计是多少？」发送 → 对话里显示上传的 `sales.csv`，回答用的是表里的数（415 万元）。
+3. 关掉 DeerFlow，再对一个 PDF 选「打开方式 › DeerFlow」→ 窗口打开，先显示「DeerFlow 正在启动…」，几秒后进到新对话，PDF 附在输入框上，只附一份。
+
+### 2. 对话导出成 Word，存进「文档」
+
+**用途**：DeerFlow 的研究报告、分析结论常常要交给别人或贴进汇报材料。原版只能把对话导出成 Markdown 或 JSON，拿到 Word 里还得自己排版、图也不在里面。这里直接导出成 Word 文档（.docx），存进「文档/DeerFlow」，在文件管理器里双击就能用 Office 打开、接着改。
+
+**导出的内容**：对话标题和导出时间；每个问题（带底色的段落）和它最后的回答，回答里的 Markdown 照样排成 Word 格式（标题、加粗 / 斜体 / 行内代码、链接、有序和无序列表、引用、代码块、表格）；智能体在这个对话里画的图（PNG / JPEG，回答里引用到的放在原处，其余放在「图片」一节）；它写成文件的 Markdown 报告（附在后面，同样排好版）；最后是这个对话生成的全部文件的清单。中文用微软雅黑、英文用 Calibri，A4 纸。
+
+**怎么做的**：`src/window/word.js` 在页面里用 DeerFlow 自己的接口读出对话、消息和文件，直接写出 .docx（Word 文件就是一个 zip 包加几份 XML，不用任何库，也不经过智能体和模型）。`src/window/desktop.js` 在 DeerFlow 的两个「导出」菜单里各加一项「导出为 Word（存到「文档」）」：对话页右上角的「导出」，和左侧对话列表里每个对话的「更多 › 导出」；窗口菜单「文件」里也有一项（见第 4 条）。总管也能调用：操作 `export_word`（见「总管」）。
+
+**怎么验**：
+1. 打开一个有图的对话（比如「核心功能怎么验」第 4 条画了柱状图的那个），点右上角「导出」→ 菜单里在「导出为 Markdown」「导出为 JSON」下面多了「导出为 Word（存到「文档」）」，点它 → 右下角提示「已存到「文档」：DeerFlow/<对话标题>.docx」。
+2. 在文件管理器里打开「文档/DeerFlow」，双击这个 .docx（或拷到装了 Word / WPS 的电脑上打开）→ 标题、每个问题和回答、表格、图都在，格式和对话里看到的一致。
+3. 左侧对话列表里对另一个对话点「更多 › 导出 › 导出为 Word（存到「文档」）」→ 导出的是那个对话，不是当前打开的；再导出一次同一个对话 → 存成「<标题> (2).docx」，不覆盖。
+
+### 3. 把整个文件夹交给 DeerFlow
+
+**用途**：要分析的往往不是一个文件，而是一个文件夹：一季度的几十张报表、一个项目的文档、一份数据集。原版只能在文件框里一个个选（一次最多 10 个），子文件夹里的还得一层层点进去；把文件夹拖进窗口也没反应。这里把整个文件夹交给 DeerFlow：从文件管理器把文件夹拖进 DeerFlow 窗口，或用窗口菜单「文件 › 打开文件夹…」选一个，文件夹里的文件就附在输入框上，直接问「比较这些表的季度变化」。
+
+**怎么做的**：`src/window/desktop.js` 读出文件夹里的文件（含子文件夹，最深 8 层；跳过隐藏文件和 `node_modules`、`__pycache__`；最多 500 个、45 MB）：不超过 10 个、又都在第一层时，一个个附上；否则打成一个「<文件夹名>.zip」附上，里面保留子文件夹的结构，智能体在沙箱里解开再看（DeerFlow 一次最多传 10 个文件、单个 50 MB，这样整个文件夹都能交过去）。三个入口：
+- 拖进窗口：从 Dopame 的文件管理器拖出来的东西，页面里收到的不是文件，只是文件管理器写的一条说明（`application/x-dopame-files`：在哪个位置、哪个路径下、哪几个名字），DeerFlow 自己的拖放什么也拿不到，原版里拖文件、拖文件夹都没反应。这里按这条说明经 `acde:fs` 读出来（清单给了「文档」「下载」「桌面」的读权限）：文件夹照上面的规则附上，单个文件原样附上，附在当前对话的输入框上（在新对话页就是新对话）。从别处拖来的、带文件夹句柄的拖放也接；只有普通文件时仍是 DeerFlow 自己处理。
+- 「文件 › 打开文件夹…」：有系统文件夹选择框的镜像上用系统的；基于 NixOS 的镜像上用 DeerFlow 自带的文件列表（「上传文件分析」那一个），换成选文件夹：进到要交的文件夹，点「选这个文件夹」。
+- 别的应用或总管用 DeerFlow 打开一个文件夹（`acde:open`；清单的 `mimeTypes` 加了 `inode/directory`，就是文件夹的类型）：和「用 DeerFlow 打开文件」一样，DeerFlow 没在运行时先启动它、再附上。终端里 `acdev open deer-flow <文件夹>` 走的是同一条路。现在这个镜像的文件管理器右键文件夹只有「打开」，没有「打开方式」，所以从文件管理器交文件夹用拖的。
+
+**怎么验**：
+1. 在「文档」里建一个文件夹 `q4-sales`：`summary.csv`、`notes.md`，子文件夹 `by-city` 里放 `beijing.csv`、`shanghai.csv`、`shenzhen.csv`（每个是 10–12 月的销售额）。DeerFlow 在新对话页，点「文件 › 打开文件夹…」，在列表里点「文档」里的 `q4-sales`，再点「选这个文件夹」→ 输入框上方是一个附件 `q4-sales.zip`，右下角提示「已把文件夹「q4-sales」的 5 个文件打包成 q4-sales.zip 附上（保留子文件夹）」。
+2. 问「解开这个压缩包，按 by-city 里的三张表算每个城市第四季度的合计，再和 summary.csv 对一下」发送 → 智能体在沙箱里解压、读表，回答北京 480、上海 390、深圳 460，并说明和 summary.csv 一致。
+3. 在文件管理器里把「文档」里只有两个文本文件的 `two-notes` 拖进 DeerFlow 窗口 → 两个文件各自附上（不打包），提示「已附上文件夹「two-notes」里的 2 个文件」。打开一个已有对话，把 `q4-sales` 拖进去 → `q4-sales.zip` 附在这个对话的输入框上，可以接着问。
+4. 关掉 DeerFlow，在终端里 `acdev open deer-flow ~/Documents/q4-sales` → DeerFlow 启动，进到新对话后 `q4-sales.zip` 附上，只附一份。
+
+### 4. 窗口菜单
+
+**用途**：DeerFlow 的常用入口分散在侧栏、输入框的回形针和右上角里，原版是网页、没有菜单。这里给窗口加了菜单「文件」：新对话、打开文件…、打开文件夹…、导出为 Word（存到「文档」）、设置…。在 Dopame 桌面上它显示在屏幕顶上的菜单栏里（和别的桌面应用一样），总管也能在无障碍树里找到这些菜单项。
+
+**怎么做的**：`src/window/desktop.js` 用窗口的 `setMenus` 设菜单：「新对话」点侧栏的新对话链接；「打开文件…」转到新对话并打开回形针的选文件（系统文件框，或 NixOS 镜像上的自带文件列表）；「打开文件夹…」见第 3 条；「导出为 Word」导出当前打开的对话，不在对话里时是灰的；「设置…」用 DeerFlow 自己的快捷键（Ctrl+,）打开设置对话框。还没登录（注册 / 登录页）时，除了导出都是灰的。
+
+**怎么验**：
+1. 让 DeerFlow 在前台 → 屏幕顶上的菜单栏出现「文件」，点开是上面五项；在新对话页「导出为 Word」是灰的，打开一个对话后变成可点。
+2. 点「文件 › 新对话」→ 转到新对话页；点「文件 › 打开文件…」→ 弹出选文件（NixOS 镜像上是自带文件列表），选一个 CSV → 附在输入框上；点「文件 › 设置…」→ 设置对话框打开。
+3. 在一个对话里点「文件 › 导出为 Word（存到「文档」）」→ 和第 2 条的菜单项一样存进「文档/DeerFlow」。
 
 ## 总管
 
-- **总管能操作**：暂无专门加的语义。页面是 DeerFlow 原样的界面，按钮和输入框大多带着原版写的名字（`aria-label` 或文字）；首页有 1 个、对话页有 2 个只有图标的按钮没有名字。
-- **总管能调用**：暂未声明 `actions`。
+### 总管能操作
+
+DeerFlow 原版的按钮、链接、输入框、菜单、对话框大多带着名字（文字或 `aria-label`），在无障碍树里能认出来。只有图标、没有名字的有两个，由 `src/window/desktop.js` 补上名字（不改原版代码，页面加进来的同类元素也会补）：侧栏最下面的「设置和更多」菜单按钮，「对话」和「定时任务」页顶上的 GitHub 链接（「DeerFlow 在 GitHub 上的项目页」）。补完后新对话页、对话页、「对话」「能力中心」「定时任务」页、「设置和更多」菜单和设置对话框里，所有看得见的可操作元素都有名字（12-08 晚在虚拟机里逐页查过）。核心功能的五条都能只靠无障碍树操作完成：12-08 下午那一轮实测就是这样做的（`acdev act` 按名字找到元素后点击、打字，见「核心功能怎么验」），不用屏幕坐标。
+
+### 总管能调用
+
+清单的 `actions` 声明了 8 个操作，总管（和别的智能体）可以直接调用，不用操作界面。处理函数在窗口的页面里（`src/window/actions.js`），走的是窗口自己用的同一套 DeerFlow 接口、用窗口里登录的账号，所以总管发起的对话就是普通的对话：出现在左侧列表里，你可以打开接着问。DeerFlow 没在运行时，调用会先启动它（启动中的页面也带着处理函数，不会因为启动慢而超时）。没登录时回 `signed_out`，说明先在窗口里登录。
+
+| 操作 | 做什么 | 参数 | 返回 | 覆盖的核心功能 |
+|---|---|---|---|---|
+| `ask` | 新建对话，让研究智能体做完一个问题或任务（联网搜索、读网页、写并运行代码） | `question`，可选 `mode`（`flash` / `thinking` / `pro` / `ultra`，默认用窗口里选的） | `conversation_id`、`title`、`answer`、这次生成的 `files`、`steps` | 联网研究、写代码并在沙箱里运行 |
+| `analyze_files` | 把「文档」「下载」「桌面」里的文件（最多 10 个）上传到新对话，按要求分析 | `files: [{folder, path}]`、`question`，可选 `mode` | 同上 | 上传文件分析 |
+| `follow_up` | 在已有对话里接着问，智能体记得之前的内容和文件 | `conversation_id`、`question`，可选 `mode` | 同上 | 关掉再打开接着问 |
+| `list_conversations` | 列出对话（最近更新的在前），可按标题搜索 | 可选 `limit`（1–50，默认 10）、`search` | `conversations: [{conversation_id, title, updated_at, busy}]` | 关掉再打开接着问 |
+| `read_conversation` | 读一个对话最后几条问与答和它生成的文件 | `conversation_id`，可选 `last`（默认 10） | `title`、`messages: [{role, text, at}]`、`files` | 关掉再打开接着问 |
+| `save_file` | 把对话里生成的一个文件存进「文档」「下载」或「桌面」下的 `DeerFlow` 文件夹，同名另起名字、不覆盖 | `conversation_id`、`file`（文件名或路径），可选 `folder`（默认 `documents`） | `saved_to`（如 `文档/DeerFlow/primes.csv`） | 写代码并运行、上传分析的结果文件 |
+| `export_word` | 把一个对话导出成 Word 文档（问答、表格、图、报告），存进「文档」「下载」或「桌面」下的 `DeerFlow` 文件夹（见「新功能」第 2 条） | `conversation_id`，可选 `folder`（默认 `documents`） | `saved_to`、`title`、`questions`、`pictures` | 研究、分析的结果交给别人 |
+| `open_conversation` | 在 DeerFlow 窗口里打开一个对话给你看 | `conversation_id` | `opened` | — |
+
+`ask`、`analyze_files`、`follow_up` 标了 `longRunning`：运行中按智能体的步骤报进度（「第 3 步：运行命令」），调用被取消时 DeerFlow 里的这次运行也停下。参数都在处理函数里检查（空问题、`..` 出文件夹、文件夹名不对都回 `bad_args`）。
+
+**怎么验**（`acdev action` 和总管调用走同一条路；在虚拟机的会话里由系统总管按智能体调用来批准，要开开发者模式）：
+
+```bash
+acdev action deer-flow ask '{"question":"写一个 Python 脚本算 1 到 1000 的素数个数和它们的和，运行它，把结果存成 primes.csv"}' --session vm
+```
+
+→ 进度行之后返回 `ok: true`，`answer` 里是 168 和 76127，`files` 里有 `primes.csv`，DeerFlow 左侧多了这个对话。再用返回的 `conversation_id`：
+
+```bash
+acdev action deer-flow save_file '{"conversation_id":"<上一步的编号>","file":"primes.csv"}' --session vm
+```
+
+→ `saved_to: 文档/DeerFlow/primes.csv`，文件管理器里能看到。其余几个同理：`analyze_files` 用 `{"files":[{"folder":"documents","path":"sales.csv"}],"question":"…"}`，`follow_up` / `read_conversation` / `export_word` / `open_conversation` 用 `conversation_id`，`list_conversations` 用 `{}`。
+
+`scripts/test-package.sh` 里的 `e2e/actions.ts` 在 CI 里每次都把这些操作走一遍（用替身模型，见「自动测试」）。
 
 ## AI 工具
 
@@ -293,7 +408,7 @@ DeerFlow 的代码一行没改。本仓库的文件：
 - **12-03 的镜像上内存比较紧**：那里应用的窗口和后端共用一个 1 GiB 的沙箱（0.9 GiB 开始限速），DeerFlow 空闲约 620 MB，一次研究到 886 MB，一次画图任务顶到 931 MB 并被限速（变慢，但做完了）。再长的任务（12-05 镜像上见过 1.17 GB）可能超过 1 GiB，那时系统会结束进程。12-03 的镜像已经不是公开通道的最新镜像。
 
   这个上限跟着清单的 `heapMb` 走：基于 NixOS 的镜像自带的说明（acdes 的 `run.md`「资源上限」）写的是应用沙箱 4 GiB、按 `heapMb` 的 4 倍收紧。上面这些测试时清单写的是 `heapMb: 512`，所以 12-05 的镜像和基于 NixOS 的镜像上都是 2 GiB；现在改成 1024，那两个镜像上就是允许的最高值 4 GiB（`heapMb` 本身是每个窗口的 JS 堆上限，调大只是放宽）。12-03 镜像上的 1 GiB 是不是也按 `heapMb` 算（看起来像 2 倍），没有核实。
-- **12-03 的镜像上，刚进工作区时系统提示过一次「DeerFlow 没有响应」**：窗口进程 5 秒没有回应系统的心跳（日志 `left a ping unanswered for 5s`），几秒后自己恢复，之后没再出现。12-05 的镜像上没有见过。
+- **启动或整页加载时，系统偶尔提示「DeerFlow 没有响应」**：窗口进程 5 秒没有回应系统的心跳（日志 `left a ping unanswered for 5s`），几秒后自己恢复、提示消失，不用点「强制关闭」。12-03 的镜像上见过一次；12-08 在基于 NixOS 的镜像（ces.7）上，打开应用或跳转页面时又见过几次（白天加功能之前就有）。看起来是 DeerFlow 的页面很大，窗口进程加载它时一时忙不过来，没有查到更具体的原因。
 - **原版的问题，照原样保留**：本地沙箱的命令检查有时把命令里的 `/2` 这类除法、或图表技能（打开它时）自己写的 `./scripts/generate.js` 当成绝对路径而拒绝执行（`Unsafe absolute paths in command`），智能体会换个写法或把脚本复制到工作目录再跑，最后结果正确，只是多花一两步。
 - `install.sh` 只认 x86_64 Linux。
 

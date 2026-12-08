@@ -407,6 +407,14 @@ const shim = Buffer.from(
 )
 
 /**
+ * Then what the window does with the rest of the system, in every page:
+ * - src/window/actions.js: the actions declared in acde.config.jsonc, which the system agent and
+ *   other agents call (ask, analyze_files, follow_up, list_conversations, read_conversation,
+ *   save_file, export_word, open_conversation), done through the same HTTP API the window uses.
+ * - src/window/word.js: a conversation as a Word document (.docx), for export_word and the 导出为 Word
+ *   item desktop.js adds to DeerFlow's 导出 menus and the window's menu.
+ * - src/window/desktop.js: downloads written into 下载 (a Dopame window saves none), files opened
+ *   with DeerFlow put into a new chat's message box, names for the buttons that have none.
  * And on a system whose file dialog does not come up, a list of the person's folders in its place
  * (src/window/file-list.js, which says why). That is the NixOS-based image (the one with nix-ld,
  * see systemLibraries()): there the window's request for the dialog fails ("no FileChooser portal")
@@ -414,11 +422,15 @@ const shim = Buffer.from(
  */
 let pageShim = shim
 function preparePageShim() {
+  const script = (name: string, attribute: string) =>
+    Buffer.from(`<script data-dopame-os ${attribute}>${readFileSync(join(root, 'src', 'window', name), 'utf8').replace(/<\/script/gi, '<\\/script')}</script>`)
+  const parts = [shim, script('word.js', 'data-word'), script('actions.js', 'data-actions'), script('desktop.js', 'data-desktop')]
   const mode = process.env.DEERFLOW_FILE_LIST ?? (systemLibraries() ? 'own' : 'system')
-  if (mode !== 'own') return
-  const script = readFileSync(join(root, 'src', 'window', 'file-list.js'), 'utf8').replace(/<\/script/gi, '<\\/script')
-  pageShim = Buffer.concat([shim, Buffer.from(`<script data-dopame-os data-file-list="own">${script}</script>`)])
-  log('this system has no file dialog for apps: the pages get a list of Documents, Downloads and Desktop instead')
+  if (mode === 'own') {
+    parts.push(script('file-list.js', 'data-file-list="own"'))
+    log('this system has no file dialog for apps: the pages get a list of Documents, Downloads and Desktop instead')
+  }
+  pageShim = Buffer.concat(parts)
 }
 
 /** Passes a page on with the shim put in before </head>. */
@@ -682,8 +694,22 @@ function startingPage(socket: net.Socket, request: string) {
 <html lang="${zh ? 'zh' : 'en'}"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
 <title>DeerFlow</title>
 <style>${pageStyle}</style></head>
-<body><main><div class="spinner" role="progressbar"></div><h1>${title}</h1><p>${detail}</p></main>
-<script>setTimeout(() => location.reload(), 2000)</script></body></html>`, 'retry-after: 2\r\n')
+<body><main><div class="spinner" role="progressbar" aria-label="${title}"></div><h1>${title}</h1><p>${detail}</p></main>
+<script>window.__dopameStarting=true;setInterval(() => { if (!window.__dopameBusy) location.reload() }, 2000)</script>${startingScripts()}</body></html>`, 'retry-after: 2\r\n')
+}
+
+/**
+ * The starting page has the actions and the open-file handling too (src/window/actions.js, desktop.js):
+ * an agent's call or a file opened with DeerFlow while it is not running opens the window on this
+ * page, and the call must find its handler within 10 s. Its requests to DeerFlow wait here for the
+ * engine (above); the page does not load itself again while one is in progress.
+ */
+let starting: string | undefined
+function startingScripts() {
+  starting ??= ['word.js', 'actions.js', 'desktop.js']
+    .map((name) => `<script data-dopame-os>${readFileSync(join(root, 'src', 'window', name), 'utf8').replace(/<\/script/gi, '<\\/script')}</script>`)
+    .join('')
+  return starting
 }
 
 /** Listens on PORT and passes each connection on to the engine, starting it when needed. */

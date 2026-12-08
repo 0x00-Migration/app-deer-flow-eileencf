@@ -9,7 +9,10 @@
 #      directory as the working directory, a socket directory, acdev's listen preload, Bun);
 #      the chart skill switched off in the extensions_config.json the first start writes;
 #      e2e/core-api.ts setup: the pages and the window fixes, the first account, a chat, a CSV
-#      uploaded and read by Python the agent runs in its sandbox, a file it wrote downloaded
+#      uploaded and read by Python the agent runs in its sandbox, a file it wrote downloaded;
+#      e2e/actions.ts: the actions agents call (src/window/actions.js), through the handlers the
+#      page registers: ask, analyze_files (a file from 文档), follow_up, list_conversations,
+#      read_conversation, save_file (into 文档), their argument checks, signed out
 #   2. restarts the backend as Dopame OS does on a page load (SIGTERM to its process group): the
 #      engine (gateway, web client, router; see src/server.ts) keeps running, so the new backend
 #      answers within 5 s; e2e/core-api.ts check
@@ -121,6 +124,7 @@ start
 grep -A1 '"chart-visualization"' "$data/extensions_config.json" | grep -q '"enabled": false' || { echo "extensions_config.json: the chart skill is not switched off"; cat "$data/extensions_config.json" 2>&1; exit 1; }
 echo "  ok    the chart skill starts switched off (extensions_config.json)"
 run setup "$work/state.json"
+DEERFLOW_SOCKET="$sock/3000.sock" bun "$root/e2e/actions.ts" "$work/state.json"
 started=$(engines_started)
 stop_backend
 echo "== backend restarted (as on a page load)"

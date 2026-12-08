@@ -93,6 +93,8 @@ async function setup() {
   ok(r.status === 200 && page.includes('data-dopame-os') && page.indexOf('data-dopame-os') < page.indexOf('</head>') && page.includes('Animation.prototype,"startTime"'), 'the setup page carries the window fixes in its head', r.status)
   ok(page.includes('data-file-list="own"') && page.includes('dopame-file-list') && page.indexOf('data-file-list') < page.indexOf('</head>'),
     'and the folder list that stands in for a missing file dialog (test-package.sh asks for it)', r.status)
+  ok(page.includes('data-actions') && page.includes("import('acde:actions')") && page.includes('data-desktop') && page.includes('__dopameSave'),
+    "and the actions for agents, the downloads into 下载 and the files opened with DeerFlow (src/window)", r.status)
 
   console.log('account')
   let res = await json('/api/v1/auth/setup-status')

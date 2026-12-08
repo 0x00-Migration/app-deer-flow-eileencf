@@ -90,7 +90,7 @@ async function setup() {
   ok(r.status === 200 && page.includes('location.replace("/setup'), 'signed out, /workspace goes on to the first-account page', `${r.status} ${page.slice(0, 160)}`)
   r = await call('/setup', { page: true })
   page = await r.text()
-  ok(r.status === 200 && page.includes('data-dopame-os') && page.indexOf('data-dopame-os') < page.indexOf('</head>'), 'the setup page carries the window fixes in its head', r.status)
+  ok(r.status === 200 && page.includes('data-dopame-os') && page.indexOf('data-dopame-os') < page.indexOf('</head>') && page.includes('Animation.prototype,"startTime"'), 'the setup page carries the window fixes in its head', r.status)
   ok(page.includes('data-file-list="own"') && page.includes('dopame-file-list') && page.indexOf('data-file-list') < page.indexOf('</head>'),
     'and the folder list that stands in for a missing file dialog (test-package.sh asks for it)', r.status)
 

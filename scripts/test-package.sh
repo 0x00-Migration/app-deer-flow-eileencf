@@ -7,6 +7,7 @@
 #      (when a Node 18 or later is on PATH), without trying npm install
 #   1. starts the package's backend as the runtime does (a fresh environment, the app's data
 #      directory as the working directory, a socket directory, acdev's listen preload, Bun);
+#      the chart skill switched off in the extensions_config.json the first start writes;
 #      e2e/core-api.ts setup: the pages and the window fixes, the first account, a chat, a CSV
 #      uploaded and read by Python the agent runs in its sandbox, a file it wrote downloaded
 #   2. restarts the backend as Dopame OS does on a page load (SIGTERM to its process group): the
@@ -116,6 +117,9 @@ else
 fi
 
 start
+# The first start writes the extensions' config with the chart skill switched off (src/server.ts).
+grep -A1 '"chart-visualization"' "$data/extensions_config.json" | grep -q '"enabled": false' || { echo "extensions_config.json: the chart skill is not switched off"; cat "$data/extensions_config.json" 2>&1; exit 1; }
+echo "  ok    the chart skill starts switched off (extensions_config.json)"
 run setup "$work/state.json"
 started=$(engines_started)
 stop_backend

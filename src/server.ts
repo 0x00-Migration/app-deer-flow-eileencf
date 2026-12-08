@@ -10,6 +10,7 @@
 //
 // Everything DeerFlow writes is in the app's data directory (see dataDirectory()):
 //   config.yaml        DeerFlow's configuration; the model (address, name, key) is set here
+//   extensions_config.json  the skills and MCP servers switched on or off (DeerFlow's 能力中心)
 //   .deer-flow/        DEER_FLOW_HOME: the SQLite databases (accounts, conversations, LangGraph
 //                      checkpoints), uploads, the sandbox's per-conversation folders, memory
 //   skills/            public/ links to the skills in the package; custom/ for installed ones
@@ -50,6 +51,7 @@ const dist = process.env.DEERFLOW_DIST ?? join(root, 'deerflow', platform)
 const appData = dataDirectory()
 const port = Number(process.env.PORT ?? 3000)
 const configFile = join(appData, 'config.yaml')
+const extensionsFile = join(appData, 'extensions_config.json')
 const logFile = join(appData, 'deer-flow.log')
 
 const children: ChildProcess[] = []
@@ -149,6 +151,18 @@ function prepareData() {
     copyFileSync(join(dist, 'config.yaml'), `${configFile}.new`)
     renameSync(`${configFile}.new`, configFile)
     log(`wrote ${configFile}: set the model there (models: base_url, model, api_key)`)
+  }
+  // The extensions' config (MCP servers, skills switched on or off; DeerFlow's 能力中心 writes it).
+  // Written once, like config.yaml: the chart skill (chart-visualization) starts switched off. It
+  // sends the data to an online service (AntV's antv-studio.alipay.com) and puts that service's
+  // image URL in the answer, which the window does not load ("Image not available"); with it off
+  // the agent draws charts with the matplotlib in the package, on this computer. 能力中心 turns it
+  // back on.
+  if (!existsSync(extensionsFile)) {
+    const off = { mcpServers: {}, skills: { 'chart-visualization': { enabled: false } } }
+    writeFileSync(`${extensionsFile}.new`, `${JSON.stringify(off, null, 2)}\n`)
+    renameSync(`${extensionsFile}.new`, extensionsFile)
+    log(`wrote ${extensionsFile}: the chart skill starts switched off (charts are drawn with matplotlib)`)
   }
   ensureDir(join(appData, '.deer-flow'))
   ensureDir(join(appData, 'skills'))
@@ -350,7 +364,7 @@ function redirect(response: http.ServerResponse, location: string, pageLoad: boo
 
 /**
  * What is added to each page, for the Dopame OS window (acde 1.1), which differs from a browser in
- * four ways that DeerFlow's pages run into:
+ * five ways that DeerFlow's pages run into:
  *
  * - It leaves the stacking context a backdrop-filter makes out of hit testing (it does draw it). The
  *   sign-in and first-account pages put an animated background (a layer over the whole page) under
@@ -369,6 +383,11 @@ function redirect(response: http.ServerResponse, location: string, pageLoad: boo
  *   from the sign-in page to the workspace (which has two more) never happened: signing in or
  *   setting up the first account left the form on the screen. The script fetches each such preload
  *   itself (from the browser's cache when it is there) and fires the event the window does not.
+ * - Animation.startTime of the Web Animations API can only be read (a browser lets it be set too).
+ *   The animation library of the pages (motion) sets it, and each time that was an uncaught
+ *   TypeError ("Cannot set property startTime of #<Animation> which has only a getter"). A setter
+ *   is added that does what setting it does in a browser while the animation runs: the current time
+ *   becomes the timeline's time since then, times the playback rate (currentTime can be set here).
  */
 const shim = Buffer.from(
   '<style data-dopame-os>[class*="mask-[url(/images/deer.svg)]"]{pointer-events:none}' +
@@ -381,6 +400,9 @@ const shim = Buffer.from(
     'n.addEventListener("load",function(){n.__dopame=1});n.addEventListener("error",function(){n.__dopame=1});' +
     'fetch(n.href,{credentials:"same-origin"}).then(function(r){done(n,r.ok)},function(){done(n,false)})}' +
     'new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(see)})}).observe(document.documentElement,{childList:true,subtree:true})' +
+    ';var st=window.Animation&&Object.getOwnPropertyDescriptor(Animation.prototype,"startTime");' +
+    'if(st&&st.get&&!st.set)Object.defineProperty(Animation.prototype,"startTime",{configurable:true,enumerable:st.enumerable,get:st.get,' +
+    'set:function(v){var t=this.timeline&&this.timeline.currentTime;if(v==null||t==null)return;try{this.currentTime=(t-v)*(this.playbackRate||1)}catch(e){}}})' +
     '})()</script>',
 )
 

@@ -1,0 +1,19 @@
+DeerFlow for Dopame OS
+
+The code in this repository (src/, scripts/, e2e/, install.sh, the app manifest) is under the MIT
+License in LICENSE.
+
+The package it builds bundles software of others, each under its own license:
+
+- DeerFlow (https://github.com/bytedance/deer-flow), v2.2.0, in upstream/ as a git submodule and
+  in the package as built from it: MIT License, Copyright (c) 2025 Bytedance Ltd. and/or its
+  affiliates (upstream/LICENSE). icon.svg uses DeerFlow's deer (frontend/public/images/deer.svg).
+- CPython 3.12 as built by python-build-standalone (https://github.com/astral-sh/python-build-standalone):
+  the Python Software Foundation License and the licenses of the libraries it is built with
+  (in the package: deerflow/linux-x64/python/lib/python3.12/LICENSE.txt).
+- DeerFlow's Python dependencies, as pinned by DeerFlow's backend/uv.lock: each under its own
+  license, recorded in its *.dist-info directory under deerflow/linux-x64/python/lib/python3.12/site-packages.
+- DeerFlow's web client dependencies (Next.js, React and others, as pinned by frontend/pnpm-lock.yaml),
+  in the standalone build under deerflow/linux-x64/web/node_modules: each under its own license.
+
+No file of DeerFlow or of these components is changed.

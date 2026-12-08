@@ -1,4 +1,10 @@
-name: Check and build
+name: Check, build, test and release
+
+# Every push builds the whole package (DeerFlow's Python gateway with a bundled CPython, its
+# Next.js web client, and the backend that runs them), runs it the way Dopame OS does with a
+# stand-in model, and checks the core features and that the data survives a restart and a close
+# (scripts/test-package.sh). A push to main also publishes the tested package as a release, which
+# install.sh downloads.
 
 on:
   push:
@@ -13,31 +19,94 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Star Hunter uses acdev 1.2.3: the app backend (server.ts) runs on Bun.
-  # When changing it, run `acdev sdk update` with that acdev so .acde-sdk/ matches.
+  # acdev 1.2.3: the backend runs on Bun (the line the Star Hunter rules are written for).
+  # Its install.sh only knows the 2.x package layout, so 1.2.3 is unpacked by hand below.
   ACDEV_VERSION: 1.2.3
   ACDEV_DIST: https://dl.0x00.community/agentcomputer/acdev
 
 jobs:
-  check:
+  package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # upstream/: DeerFlow itself, at the release this package is built from.
+          submodules: true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: Install acdev
         run: |
-          curl -fsSL "$ACDEV_DIST/install.sh" | sh -s -- --version "$ACDEV_VERSION" --no-modify-path
-          echo "$HOME/.acdev/bin" >> "$GITHUB_PATH"
+          set -eu
+          tmp=$(mktemp -d)
+          base="$ACDEV_DIST/$ACDEV_VERSION"
+          curl -fsSL --retry 3 "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"
+          for f in "acdev-$ACDEV_VERSION.tar.gz" acdevrt-x86_64-unknown-linux-gnu.tar.zst acdevtools-x86_64-unknown-linux-gnu.tar.zst; do
+            curl -fsSL --retry 3 "$base/$f" -o "$tmp/$f"
+            (cd "$tmp" && grep " $f\$" SHA256SUMS | sha256sum -c -)
+          done
+          root="$HOME/.acdev/versions/$ACDEV_VERSION"
+          mkdir -p "$root"
+          tar -xzf "$tmp/acdev-$ACDEV_VERSION.tar.gz" -C "$tmp"
+          cp -R "$tmp/acdev-$ACDEV_VERSION/." "$root/"
+          mkdir -p "$root/libexec"
+          tar --zstd -xf "$tmp/acdevrt-x86_64-unknown-linux-gnu.tar.zst" -C "$root/libexec"
+          tar --zstd -xf "$tmp/acdevtools-x86_64-unknown-linux-gnu.tar.zst" -C "$root/libexec"
+          chmod 755 "$root"/libexec/*
+          echo "$root/bin" >> "$GITHUB_PATH"
       - run: acdev --version
       - run: bun install --frozen-lockfile
+      # The downloads the build checks by SHA-256 (CPython, uv, Node), kept between runs.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dev/dl
+          key: deerflow-downloads-${{ hashFiles('scripts/build-deerflow.sh') }}
+      - name: Build DeerFlow for linux-x64 (gateway with CPython 3.12, web client)
+        run: scripts/build-deerflow.sh
       - run: acdev check --platform linux
       - run: acdev build
+      - name: Test the package (core features with a stand-in model; data kept across a restart and a close)
+        run: scripts/test-package.sh .acde
+      # A tarball, not the directory: an artifact zip would follow the symlinks and drop the
+      # executable bits.
+      - name: Pack
+        run: |
+          tar -C .acde -czf deer-flow-linux-x64.tar.gz .
+          sha256sum deer-flow-linux-x64.tar.gz > deer-flow-linux-x64.tar.gz.sha256
+          ls -lh deer-flow-linux-x64.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: package-${{ github.sha }}
-          path: .acde/
-          include-hidden-files: true
-          retention-days: 30
+          name: deer-flow-linux-x64
+          path: |
+            deer-flow-linux-x64.tar.gz
+            deer-flow-linux-x64.tar.gz.sha256
+          compression-level: 0
+          retention-days: 14
+      - name: Logs of the package test
+        if: failure()
+        run: |
+          for f in .dev/package-test.*/backend.log .dev/package-test.*/data/deer-flow.log .dev/package-test.*/model.log; do
+            [ -f "$f" ] && { echo "::group::$f"; tail -200 "$f"; echo "::endgroup::"; }
+          done
+          true
+
+  release:
+    needs: package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deer-flow-linux-x64
+      - name: Publish as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" deer-flow-linux-x64.tar.gz deer-flow-linux-x64.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "DeerFlow for Dopame OS ($TAG)" \
+            --notes "Built and tested by CI from ${GITHUB_SHA::7}. Install: curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | sh"

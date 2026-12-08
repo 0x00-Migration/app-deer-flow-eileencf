@@ -1,0 +1,12 @@
+{
+  "name": "deer-flow-readabilipy-js",
+  "private": true,
+  "description": "The Node side of readabilipy (DeerFlow's web page extractor), installed into the package at build time: scripts/build-deerflow.sh",
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "jsdom": "26.1.0",
+    "minimist": "1.2.8"
+  }
+}

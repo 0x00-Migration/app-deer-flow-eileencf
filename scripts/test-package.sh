@@ -3,6 +3,8 @@
 # model: e2e/mock-model.ts stands in for the model (an OpenAI-compatible API on 127.0.0.1 that calls
 # the bash tool when asked to, see there), and config.yaml points DeerFlow at it. Then:
 #
+#   0. readabilipy finds its Node side in the package and extracts a page with Readability.js
+#      (when a Node 18 or later is on PATH), without trying npm install
 #   1. starts the package's backend as the runtime does (a fresh environment, the app's data
 #      directory as the working directory, a socket directory, acdev's listen preload, Bun);
 #      e2e/core-api.ts setup: the pages and the window fixes, the first account, a chat, a CSV
@@ -93,6 +95,26 @@ trap finish EXIT
 run() { DEERFLOW_SOCKET="$sock/3000.sock" bun "$root/e2e/core-api.ts" "$@"; }
 
 echo "== package $pkg, data $data"
+
+# readabilipy (web_fetch's text extraction) takes Readability.js from the package with the system's
+# Node, as it does in DeerFlow's own image; without its node_modules it would try `npm install` in
+# the read-only package and fall back to Python (scripts/build-deerflow.sh, build_readability_js).
+js=$(echo "$pkg"/backend/deerflow/linux-x64/python/lib/python3.*/site-packages/readabilipy/javascript)
+[ -d "$js/node_modules/jsdom" ] && [ -d "$js/node_modules/@mozilla/readability" ] || { echo "readabilipy's node_modules are not in the package"; exit 1; }
+if command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ]; then
+  ( cd "$work" && env -i PATH="$PATH" HOME="$work/home" TMPDIR="$work" "$pkg/backend/deerflow/linux-x64/python/bin/python3.12" -c '
+import readabilipy.simple_json as s, readabilipy.utils as u
+u.run_npm_install = lambda: (_ for _ in ()).throw(SystemExit("readabilipy tried npm install"))
+html = "<html><head><title>T</title></head><body><nav>menu</nav><article><h1>Hello</h1><p>" + "Readability.js runs here. " * 40 + "</p></article></body></html>"
+assert s.have_node(), "readabilipy does not take its Node side"
+article = s.simple_json_from_html_string(html, use_readability=True)
+assert "Readability.js runs here" in (article.get("plain_text") and str(article["plain_text"]) or ""), article
+' ) || { echo "readabilipy with Readability.js failed"; exit 1; }
+  echo "  ok    readabilipy extracts with Readability.js (node $(node --version)), no npm install"
+else
+  echo "  --    no Node 18 or later here: readabilipy's Readability.js not run (its files are in the package)"
+fi
+
 start
 run setup "$work/state.json"
 started=$(engines_started)

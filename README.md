@@ -109,6 +109,8 @@ DeerFlow 的代码一行没改。本仓库的文件：
 | `acde.config.jsonc` | Dopame 的应用清单：id `deer-flow`、窗口 1000×640、入口 `/`、后端 `src/server.ts` |
 | `src/server.ts` | 后端入口（在 Bun 上运行）：启动 DeerFlow 的 Python 网关和 Next.js 网页服务，在同一个地址上按 DeerFlow 自带的 nginx 配置分流；处理 Dopame 窗口和浏览器不一样的几处；关窗口不打断正在写的回答（见下一节） |
 | `scripts/build-deerflow.sh` | 从 `upstream/` 构建 Python 网关（带 CPython 3.12）和网页（见「从源码打包」） |
+| `src/window/file-list.js` | 没有系统文件选择框的镜像上（基于 NixOS 的那个）代替它的文件列表，由 `src/server.ts` 注入页面（见下一节） |
+| `scripts/readabilipy-js/` | readabilipy（DeerFlow 抓网页正文用的库）的 Node 依赖：版本和锁文件，构建时装进包里（见下面「与原项目不同」） |
 | `scripts/make-config.py` | 生成首次启动写进数据目录的 `config.yaml`：DeerFlow 自己的 `config.example.yaml` 改三处（见下面「与原项目不同」），并检查改后的结果 |
 | `scripts/set-model.sh` | 给用户改模型的脚本（见「配置模型」） |
 | `install.sh` | 一行安装（见「怎么装」） |
@@ -144,6 +146,7 @@ DeerFlow 的代码一行没改。本仓库的文件：
   2. `run_events.backend: db`（原版默认 `memory`）：对话的消息和执行记录存进同一个 SQLite 数据库，关掉应用再打开还在。原版放在内存里，重启后对话页能从检查点恢复，但 `/api/threads/<id>/messages` 这类接口会变空。
   3. `sandbox.allow_host_bash: true`：默认的本地沙箱（`LocalSandboxProvider`）用系统的 bash 执行智能体的命令，原版不打开就不能跑代码，而跑代码是核心功能之一。在 Dopame OS 上这些命令在应用自己的沙箱里执行（只能碰到应用自己的文件和沙箱放行的网络），不是在整台机器上。
 - **包里的 Python 多装了 matplotlib**（3.11.2，按 DeerFlow 的 `uv.lock` 约束，不改它锁定的任何版本）：本地沙箱用这个 Python 运行智能体写的代码。DeerFlow 的依赖里已经有 numpy、pandas、duckdb、openpyxl、pdfplumber、Pillow，唯独没有画图用的 matplotlib，智能体每次画图都要先联网 `pip install`（12-03 镜像上实测一次画图任务因此用了 6 分多钟）。
+- **包里带上了 readabilipy 的 Node 依赖**（Mozilla Readability、jsdom 26.1.0、minimist，版本由 `scripts/readabilipy-js/package-lock.json` 锁定）：DeerFlow 抓网页正文用 readabilipy，系统里有 Node（18 及以上）时它用 Mozilla 的 Readability.js 提取正文，前提是这些依赖在它自己的目录里；没有时它会当场 `npm install`。原版 Docker 镜像里这个目录可写，第一次用时就装上了；应用包是只读的，装不上，就一直退回 Python 提取，所以在打包时装好。系统没有 Node 时仍用 Python 提取，和以前一样。
 - **画图有两条路，原版行为没改**：DeerFlow 自带的「图表可视化」技能（`skills/public/chart-visualization`）用 Node 跑 `scripts/generate.js`，把图表数据发到蚂蚁 AntV 的在线服务 `antv-studio.alipay.com` 出图，再把图下载下来。**这意味着图表里的数据会发到外部**；介意的话在「能力中心」把这个技能关掉，智能体就用包里 Python 的 matplotlib 在本地画。在线服务连不上时智能体也会自己改用 matplotlib。12-05 镜像上同一个「1 到 10 的平方」柱状图：沙箱代理修好前（Node 连不上，见上面的适配表最后一行）7 分 12 秒，修好后走在线服务 2 分 22 秒。
 - **没有带的部分**：Docker / Kubernetes 沙箱（`AioSandboxProvider`，Dopame 上没有 Docker）、浏览器工具（要 Playwright 和 Chromium）、飞书 / Slack / Telegram 等渠道（要各自的机器人配置；`lark-oapi` 等依赖在包里，按原版文档配上可以用，没有测）。这些在原版里也是默认关着或要另外配的。
 - **「智能体」页**是灰的：原版默认就关着自定义智能体（`agents_api.enabled: false`），没有改。
@@ -155,6 +158,7 @@ DeerFlow 的代码一行没改。本仓库的文件：
 
 `scripts/test-package.sh .acde`：不用桌面，按 Dopame 运行应用的方式（全新环境、数据目录、socket 目录、acdev 的 listen 预加载、Bun）启动安装包里的后端，用 `e2e/mock-model.ts` 这个替身模型（本机的 OpenAI 兼容接口，被要求时会调用 bash 工具和展示文件工具）代替真模型，然后用 `e2e/core-api.ts` 走窗口用的同一组 HTTP 接口：
 
+0. 启动前：readabilipy 的 Node 依赖在包里；有 Node 18 及以上时，用包里的 Python 让 readabilipy 提取一个页面，确认走的是 Readability.js、没有去 `npm install`（CI 的 Ubuntu 自带 Node，会跑这一条）。
 1. 页面：`/` 用 200 小页面跳到 `/workspace`；未登录时 `/workspace` 跳到注册页；页面里带着上面那几处窗口修正；`/` 收到 RSC 请求回纯文本。
 2. 新装要求先建账号；建管理员后已登录；`/workspace` 进到新对话页。
 3. 新建对话，智能体用模型的话回答。
@@ -162,11 +166,21 @@ DeerFlow 的代码一行没改。本仓库的文件：
 5. 像刷新页面那样重启后端（只重启前端进程）：5 秒内恢复，引擎没有重启；原来的登录还有效，用密码能登录，对话还在列表里，消息还在，智能体在同一个对话里接着做、能读到之前写的文件。
 6. 像关掉应用那样一次杀掉全部进程，在同一个数据目录上重新启动，再查一遍第 5 条。
 
-12-07 在一台 x86_64 的 Ubuntu 26.04 机器上对本次的安装包：全部通过（第 5 步后端 1 秒恢复，第 6 步 6 秒）。
+12-07 在一台 x86_64 的 Ubuntu 26.04 机器上对本次的安装包：全部通过（第 5 步后端 1 秒恢复，第 6 步 6 秒）。12-08 加上第 0 步后再跑（Node 22）：全部通过。
 
 ### 在 Dopame OS 虚拟机里用真实的鼠标键盘测
 
 `acdev vm`，屏幕 1280×800，模型是上面说的 `Qwen3.8-27B-Uncensored`。安装包是推送前在本地构建、和本次提交同一份代码（安装方式与「怎么装」相同，只是下载地址换成本地，用 `DEERFLOW_BASE_URL`）。点击和打字走的是 `acdev input`（12-05 镜像；基于 NixOS 的镜像上用和它配套的 acdev 1.2.3-ces.2，公开的 1.2.3 起不了那个镜像），或者 QEMU 送进客户机的鼠标键盘（12-03 镜像上 `acdev input` 找不到应用窗口，系统的文件选择框也只有这种办法能点到），和人操作走同一条路。
+
+**12-08，从 GitHub Release 全新安装**（`build-2`，本仓库 CI 构建并测过的包；基于 NixOS 的镜像 `dopameos-20261205T104051Z-reexported`，也就是公开通道现在给的镜像；全新虚拟机；照本 README 原样操作）：
+
+- 在客户机终端运行「怎么装」的那一行命令：从 GitHub 下载、校验、安装共 35 秒，装好 1.4 GB，提示注销再登录；注销重登后启动器里有 DeerFlow。
+- 第一次打开 11.05 秒到「Create admin account」页。运行「配置模型」的那一行命令：脚本找到 `config.yaml`，改好三行，并报告这个地址的 `/models` 能访问、列表里有这个模型。关掉再开（7.7 秒）后注册，点按钮到进入工作区 1.41 秒。
+- 联网研究（SQLite 最新版本）：41 秒，回答 3.55.0、2026-12-07 发布，来源是 SQLite 官网的发布历史页。
+- 写代码并在沙箱里运行（1 到 1000 的素数）：1 分 55 秒，168 个、和 76127，`primes.py` 可查看。
+- 上传文件分析：回形针 › 上传文件，弹出自带文件列表，在「文档」里选中备忘录 PDF 和 `sales.csv`、点「添加」，要求总结并算 9 月到 10 月的环比、画柱状图：4 分 9 秒，备忘录要点与原文一致，北京 +12.5%、上海 +13.3%、深圳 +22.2%，`city_mom_growth.png` 可下载（图表技能走在线服务出图）。
+- 关掉窗口：2 秒内 DeerFlow 的进程归零。再从启动器打开（8.5 秒）：仍是登录状态，「对话」页里三个对话都在；打开上传分析那个对话追问「杭州下季度开几家店，上海 11 月按同样环比是多少」：54 秒，2 家，192.67（智能体用 Python 算的）。
+- 应用沙箱内存峰值 735 MB（上限 2 GiB）。`deer-flow.log` 309 行，只有一处错误：readabilipy（抓网页正文用的库）想往只读的应用包里 `npm install` 它的 JS 依赖而失败，于是退回 Python 提取。之后改成打包时就装好这些依赖（见「与原项目不同」），用 `KEEP_DATA=1` 更新到这台虚拟机再读一个网页（SQLite 3.55.0 的发布日志，三条要点，58 秒）：日志里没有 npm 报错，有 `Readability.js returned the unextracted document; using resolved HTML body`，说明 Readability.js 跑了（这个页面很简单，它返回整页，DeerFlow 按自己的逻辑用页面正文）。
 
 **12-07，12-05 的镜像**（`dopameos-20261205T020004Z`，全新虚拟机）：
 

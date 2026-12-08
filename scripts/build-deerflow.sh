@@ -5,7 +5,8 @@
 #                                 with DeerFlow's Python dependencies, exactly as backend/uv.lock pins
 #                                 them, and DeerFlow's own packages (deerflow-harness,
 #                                 deerflow-extension-api) installed into its site-packages, and
-#                                 matplotlib for the code the agent runs
+#                                 matplotlib for the code the agent runs; readabilipy's Node side
+#                                 (scripts/readabilipy-js) in its javascript/node_modules
 #   deerflow/linux-x64/backend/   the gateway's code (backend/app), run as `uvicorn app.gateway.app:app`
 #   deerflow/linux-x64/skills/    the skills that come with DeerFlow (skills/public)
 #   deerflow/linux-x64/web/       the web client: Next.js built with output: 'standalone'
@@ -120,13 +121,20 @@ build_python() {
   du -sh "$out/python" "$out/backend" "$out/skills"
 }
 
-build_web() {
-  log "Node $NODE_VERSION, pnpm $PNPM_VERSION"
+# Node for the build (the web client, readabilipy's Node side); none of it goes into the package.
+setup_node() {
+  [ -x "$work/node/bin/node" ] && [ "$("$work/node/bin/node" --version)" = "v$NODE_VERSION" ] && { export PATH=$work/node/bin:$PATH; return; }
+  log "Node $NODE_VERSION"
   local node=node-v$NODE_VERSION-linux-x64.tar.xz
   fetch "https://nodejs.org/dist/v$NODE_VERSION/$node" "$downloads/$node" "$NODE_SHA256"
   rm -rf "$work/node" && mkdir -p "$work/node"
   tar -xJf "$downloads/$node" -C "$work/node" --strip-components=1
   export PATH=$work/node/bin:$PATH
+}
+
+build_web() {
+  setup_node
+  log "pnpm $PNPM_VERSION"
   if ! command -v pnpm >/dev/null || [ "$(pnpm --version)" != "$PNPM_VERSION" ]; then
     npm install -g --prefix "$tools" ${NPM_REGISTRY:+--registry="$NPM_REGISTRY"} "pnpm@$PNPM_VERSION"
   fi
@@ -151,8 +159,36 @@ build_web() {
   du -sh "$out/web"
 }
 
+# readabilipy, which DeerFlow's web_fetch uses to pull a page's text, runs Mozilla's Readability.js
+# with the system's Node when it finds its JavaScript dependencies in its own javascript/ folder, and
+# otherwise tries `npm install` there on first use. The package is read only, so that always failed
+# ("npm error code ENOENT" in deer-flow.log) and DeerFlow fell back to readabilipy's Python
+# extraction, while DeerFlow's own Docker image (Node, a writable folder) gets Readability.js. Here
+# they are installed at build time, pinned by scripts/readabilipy-js/package-lock.json. Node itself
+# is not in the package: without a system Node (18 or later) readabilipy stays with Python.
+build_readability_js() {
+  local js
+  js=$(echo "$out"/python/lib/python3.*/site-packages/readabilipy/javascript)
+  [ -f "$js/ExtractArticle.js" ] || { echo "no readabilipy in $out/python" >&2; exit 1; }
+  setup_node
+  log "readabilipy's Node side (scripts/readabilipy-js)"
+  local stage=$work/readabilipy-js
+  rm -rf "$stage" && mkdir -p "$stage"
+  cp "$root/scripts/readabilipy-js/package.json" "$root/scripts/readabilipy-js/package-lock.json" "$stage/"
+  (cd "$stage" && npm ci --omit=dev --no-audit --no-fund ${NPM_REGISTRY:+--registry="$NPM_REGISTRY"})
+  rm -rf "$js/node_modules"
+  cp -a "$stage/node_modules" "$js/node_modules"
+  # The same check readabilipy makes, then one page through it.
+  printf '<html><head><title>t</title></head><body><article><h1>Hello</h1><p>%s</p></article></body></html>' \
+    "$(printf 'Readability.js runs. %.0s' $(seq 1 40))" > "$stage/page.html"
+  (cd "$js" && node ExtractArticle.js -i "$stage/page.html" -o "$stage/page.json")
+  grep -q 'Readability.js runs' "$stage/page.json"
+  du -sh "$js/node_modules"
+}
+
 [ -n "${SKIP_PYTHON:-}" ] || build_python
 [ -n "${SKIP_WEB:-}" ] || build_web
+[ -n "${SKIP_PYTHON:-}" ] || build_readability_js
 git -C "$root/upstream" rev-parse HEAD > "$out/UPSTREAM_COMMIT"
 log "done: $out"
 du -sh "$out"

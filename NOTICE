@@ -15,5 +15,11 @@ The package it builds bundles software of others, each under its own license:
   license, recorded in its *.dist-info directory under deerflow/linux-x64/python/lib/python3.12/site-packages.
 - DeerFlow's web client dependencies (Next.js, React and others, as pinned by frontend/pnpm-lock.yaml),
   in the standalone build under deerflow/linux-x64/web/node_modules: each under its own license.
+- matplotlib 3.11.2 and the packages it needs, added to that Python for the code the agent runs
+  (constrained to uv.lock's versions): each under its own license, in its *.dist-info directory.
+- readabilipy's Node dependencies (Mozilla Readability, Apache-2.0; jsdom, MIT; minimist, MIT; and
+  theirs, as pinned by scripts/readabilipy-js/package-lock.json): in
+  deerflow/linux-x64/python/lib/python3.12/site-packages/readabilipy/javascript/node_modules, each
+  with its own license file.
 
 No file of DeerFlow or of these components is changed.

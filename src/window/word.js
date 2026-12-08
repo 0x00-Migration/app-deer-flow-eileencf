@@ -86,6 +86,8 @@
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"'
   const FONT = '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Microsoft YaHei" w:cs="Calibri"/>'
   const MONO = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="Microsoft YaHei" w:cs="Consolas"/>'
+  // The page is A4 (11906 twentieths of a point) less 1300 on each side.
+  const TEXT_WIDTH = 11906 - 2 * 1300
   const BORDERS = `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`).join('')}</w:tblBorders>`
   // A question: a band with a blue edge (also written on the paragraph, for readers that skip styles).
   const QUESTION = '<w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="2563EB"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="EEF3FD"/>'
@@ -226,11 +228,18 @@ ${[1, 2, 3, 4]
           i += 2
           const rows = []
           while (i < lines.length && isTableRow(lines[i])) rows.push(cells(lines[i++]))
+          // Column widths, from the longest cell in each column (a CJK character counts twice):
+          // Pages and LibreOffice squeeze a table with no grid into one character a column.
+          const plain = (text) => (text || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]/g, '')
+          const chars = (text) => [...plain(text)].reduce((n, ch) => n + (/[\u2e80-\uffff]/.test(ch) ? 2 : 1), 0)
+          const natural = head.map((_, c) => Math.max(900, Math.min(4200, 360 + 130 * Math.max(...[head, ...rows].map((r) => chars(r[c]))))))
+          const total = natural.reduce((a, b) => a + b, 0)
+          const widths = natural.map((w) => Math.floor(total > TEXT_WIDTH ? (w * TEXT_WIDTH) / total : w))
           const tr = (row, bold) =>
             `<w:tr>${head
-              .map((_, c) => `<w:tc><w:tcPr>${bold ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${bold ? this.run((row[c] || '').replace(/[*_`]/g, ''), { bold: true }) : this.inline(row[c] || '')}</w:p></w:tc>`)
+              .map((_, c) => `<w:tc><w:tcPr><w:tcW w:w="${widths[c]}" w:type="dxa"/>${bold ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${bold ? this.run((row[c] || '').replace(/[*_`]/g, ''), { bold: true }) : this.inline(row[c] || '')}</w:p></w:tc>`)
               .join('')}</w:tr>`
-          this.body.push(`<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/>${BORDERS}<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>${tr(head, true)}${rows.map((r) => tr(r)).join('')}</w:tbl>`)
+          this.body.push(`<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="${widths.reduce((a, b) => a + b, 0)}" w:type="dxa"/>${BORDERS}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${tr(head, true)}${rows.map((r) => tr(r)).join('')}</w:tbl>`)
           this.para('', null, '<w:spacing w:after="60"/>')
           continue
         }

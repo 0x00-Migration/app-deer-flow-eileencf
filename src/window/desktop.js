@@ -21,8 +21,11 @@
 //    menu's 打开文件夹…, or opened with DeerFlow through acde:open): its files go into a new chat's message box; more than ten, or in subfolders, as one
 //    <folder>.zip that keeps the folders (the agent unpacks it in its sandbox). Hidden files and
 //    node_modules / __pycache__ are left out; at most 500 files, 45 MB.
-// 6. The window's menu (文件): 新对话, 打开文件…, 打开文件夹…, 导出为 Word, 设置…; with the desktop it
-//    shows in the menu bar at the top of the screen.
+// 6. The window's menu (文件): 新对话, 打开文件…, 打开文件夹…, 导出为 Word, 做完自动存到「文档」, 设置…;
+//    with the desktop it shows in the menu bar at the top of the screen.
+// 7. 做完自动存到「文档」 (a check item of that menu, off until chosen): when a run of the agent ends
+//    (one the window or an action started), the files it made this time are copied into
+//    文档/DeerFlow/<the conversation's title>, and a note says so.
 ;(() => {
   if (window.__dopameDesktop) return
   window.__dopameDesktop = true
@@ -217,6 +220,14 @@
    */
   // The message box's file input (in a <form> on the new-chat page, not on a conversation's page).
   const fileInput = () => document.querySelector('form input[type="file"]') || document.querySelector('input[type="file"][title="Upload files"]')
+  // The names of the files in the message box: each attachment shows its name next to a Remove
+  // attachment button (upstream components/ai-elements/prompt-input.tsx).
+  const attachedNames = (input) => {
+    let box = input
+    while (box && !(box.querySelector && box.querySelector('textarea'))) box = box.parentElement
+    const chips = (box || document).querySelectorAll('button[aria-label="Remove attachment"]')
+    return new Set([...chips].map((button) => ((button.closest('.group') || button.parentElement || button).querySelector('span.truncate') || {}).textContent || '').map((name) => name.trim()).filter(Boolean))
+  }
   async function attach(files, message, here) {
     const onChat = () => /^\/workspace\/chats\/new\/?$/.test(location.pathname)
     if (!onChat() && !(here && fileInput())) {
@@ -225,6 +236,13 @@
     }
     const input = await until(fileInput)
     if (!input) return note(t('没找到对话框里的附件位置', 'The message box was not found'))
+    // What is already in the message box (the same folder dragged in twice) is not put in again:
+    // DeerFlow itself would show it twice and upload it twice.
+    const shown = attachedNames(input)
+    const fresh = files.filter((file) => !shown.has(file.name))
+    if (!fresh.length) return note(t(`${files.map((f) => f.name).join('、')} 已经在对话框里了`, `${files.map((f) => f.name).join(', ')} is already in the message box`))
+    if (fresh.length < files.length) message = t(`已附上 ${fresh.map((f) => f.name).join('、')}（其余已经在对话框里了），输入问题后发送`, `Attached ${fresh.map((f) => f.name).join(', ')} (the rest were there already); type a question and send`)
+    files = fresh
     const transfer = new DataTransfer()
     for (const file of files) transfer.items.add(file)
     input.files = transfer.files
@@ -607,7 +625,8 @@
     const update = () => {
       const ready = inWorkspace()
       const thread = ready ? threadOf(location.pathname) : null
-      const key = `${ready}|${thread}|${zh}`
+      const on = autosaveOn()
+      const key = `${ready}|${thread}|${zh}|${on}`
       if (key === shown) return
       shown = key
       self.setMenus([
@@ -620,14 +639,93 @@
             { id: 'open-folder', label: t('打开文件夹…', 'Open folder…'), disabled: !ready, onSelect: () => void chooseFolder() },
             { type: 'separator' },
             { id: 'export-word', label: t('导出为 Word（存到「文档」）', 'Export as Word (to Documents)'), disabled: !thread, onSelect: () => void exportWord(threadOf(location.pathname)) },
+            { id: 'autosave', label: t('做完自动存到「文档」', 'Save new files to Documents when done'), checked: on, disabled: !ready, onSelect: toggleAutosave },
             { type: 'separator' },
             { id: 'settings', label: t('设置…', 'Settings…'), disabled: !ready, onSelect: openSettings },
           ],
         },
       ])
     }
+    refreshMenus = update
     update()
     setInterval(update, 1000)
+  }
+  let refreshMenus = () => {}
+
+  // ---- 7. 做完自动存到「文档」 ----
+  const AUTOSAVE = 'deer-flow.dopame.autosave'
+  const autosaveOn = () => localStorage.getItem(AUTOSAVE) === '1'
+  function toggleAutosave() {
+    const on = !autosaveOn()
+    localStorage.setItem(AUTOSAVE, on ? '1' : '0')
+    refreshMenus()
+    note(on ? t('已打开「做完自动存到「文档」」：以后每次做完，这次新生成的文件存进「文档/DeerFlow/对话标题」', 'On: from now on, the files a run makes go into Documents/DeerFlow/<conversation>')
+      : t('已关闭「做完自动存到「文档」」', 'Off: files are no longer saved by themselves'))
+  }
+  const realFetch = window.fetch
+  const getJson = async (path) => {
+    const response = await realFetch.call(window, path, { credentials: 'same-origin' })
+    if (!response.ok) throw new Error(`DeerFlow 回答 ${response.status}`)
+    return response.json()
+  }
+  const getState = async (thread) => {
+    const values = (await getJson(`/api/langgraph/threads/${thread}`)).values || {}
+    return { title: values.title || '', files: Array.isArray(values.artifacts) ? values.artifacts.filter((p) => typeof p === 'string') : [] }
+  }
+  // Whether a run of the conversation is still going: its runs, not the thread's status (DeerFlow's
+  // gateway reports a thread as interrupted while a run is going).
+  const running = async (thread) => {
+    const runs = await getJson(`/api/langgraph/threads/${thread}/runs?limit=5`)
+    return Array.isArray(runs) && runs.some((run) => run && (run.status === 'pending' || run.status === 'running'))
+  }
+  const watching = new Set()
+  /** Waits for the run that just started in a conversation to end, then saves the files it made. */
+  async function watchRun(thread) {
+    if (watching.has(thread)) return
+    watching.add(thread)
+    try {
+      const before = new Set((await getState(thread)).files)
+      let seenBusy = false
+      for (const start = Date.now(); Date.now() - start < 6 * 3600 * 1000; ) {
+        await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_EVERY))
+        if (await running(thread)) {
+          seenBusy = true
+          continue
+        }
+        // No run going: it ended (or, when it was never seen going, ended before the first look).
+        if (!seenBusy && Date.now() - start < 4 * AUTOSAVE_EVERY) continue
+        const now = await getState(thread)
+        const made = now.files.filter((path) => !before.has(path))
+        if (!made.length) return
+        const stem = (now.title || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[\s.。…]+$/, '') || 'DeerFlow 对话'
+        const saved = []
+        for (const path of made) {
+          const response = await realFetch.call(window, `/api/threads/${thread}/artifacts${path.split('/').map(encodeURIComponent).join('/')}?download=true`, { credentials: 'same-origin' })
+          if (!response.ok) continue
+          saved.push(await window.__dopameSave('documents', path.split('/').pop(), new Uint8Array(await response.arrayBuffer()), `DeerFlow/${stem}`))
+        }
+        if (saved.length)
+          note(t(`已把这次生成的 ${saved.length} 个文件存到「文档/DeerFlow/${stem}」：${saved.map((p) => p.split('/').pop()).join('、')}`,
+            `Saved the ${saved.length} files of this run into Documents/DeerFlow/${stem}`))
+        return
+      }
+    } catch (error) {
+      note(t(`没能自动存文件：${(error && error.message) || error}`, `Could not save the files: ${(error && error.message) || error}`))
+    } finally {
+      watching.delete(thread)
+    }
+  }
+  // A run starts with a POST to …/threads/<id>/runs/stream (the window) or …/runs (the actions). The
+  // request itself is left as it is; only its address is looked at.
+  const AUTOSAVE_EVERY = window.__dopameAutosaveEvery || 3000
+  window.fetch = function (input, init) {
+    try {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input && input.url
+      const method = String((init && init.method) || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase()
+      const run = method === 'POST' && autosaveOn() && String(url || '').match(/\/api\/langgraph\/threads\/([A-Za-z0-9-]{8,64})\/runs(?:\/stream|\/wait)?(?:[?#]|$)/)
+      if (run && window.__dopameSave) setTimeout(() => void watchRun(run[1]), 0)
+    } catch {}
+    return realFetch.apply(this, arguments)
   }
 
   // ---- 3. names for the buttons that have none ----

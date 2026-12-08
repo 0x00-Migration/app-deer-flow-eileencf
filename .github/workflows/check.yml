@@ -56,6 +56,10 @@ jobs:
           echo "$root/bin" >> "$GITHUB_PATH"
       - run: acdev --version
       - run: bun install --frozen-lockfile
+      # The window's scripts on their own (no package, a few seconds): files and folders dragged in or
+      # opened with DeerFlow, the 文件 menu (src/window/desktop.js).
+      - name: Test the window scripts (folders, drops, the window menu)
+        run: bun e2e/desktop.ts
       # The downloads the build checks by SHA-256 (CPython, uv, Node), kept between runs.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

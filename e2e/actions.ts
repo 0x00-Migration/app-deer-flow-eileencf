@@ -133,7 +133,7 @@ for n in names:
     if n.endswith('.xml') or n.endswith('.rels'): m.parseString(z.read(n))
 doc = z.read('word/document.xml').decode()
 need = {'question': 'Draw a dot' in doc, 'answer': 'MOCK-RESULT: PNG' in doc, 'picture': '<pic:pic' in doc and 'word/media/image1.png' in names,
-        'report': 'Sales report' in doc and '<w:tbl>' in doc and 'Heading' in doc, 'bold cell': '<w:b/>' in doc, 'code': 'print(1)' in doc,
+        'report': 'Sales report' in doc and '<w:tbl>' in doc and '<w:gridCol w:w=' in doc and 'Heading' in doc, 'bold cell': '<w:b/>' in doc, 'code': 'print(1)' in doc,
         'files list': 'outputs/report.md' in doc, 'styles': 'word/styles.xml' in names}
 missing = [k for k, v in need.items() if not v]
 print('missing: ' + ', '.join(missing) if missing else 'ok')

@@ -107,6 +107,24 @@ build_python() {
   uv pip install --python "$python" --break-system-packages --compile-bytecode \
     -c "$work/requirements.txt" $SANDBOX_PACKAGES
 
+  log "leaving out what nothing here runs"
+  # volcengine-python-sdk (about 420 MB: 128 packages, one per Volcengine cloud API) comes in only as
+  # a dependency of agent-sandbox, the client of DeerFlow's Docker-based AIO sandbox; neither that
+  # client nor DeerFlow imports any of it (and this package runs the local sandbox). The build stops
+  # if something starts importing it. The installed packages' own test suites (pandas/tests,
+  # numpy/*/tests, …: about 110 MB) are not run here either.
+  local sp
+  sp=$(echo "$stage"/lib/python3.*/site-packages)
+  if grep -rlE '^\s*(from|import) volcengine' --include='*.py' --exclude-dir='volcengine*' "$sp" "$src/backend/app"; then
+    echo "the files above import volcengine: it can no longer be left out" >&2
+    exit 1
+  fi
+  local before
+  before=$(du -sm "$stage" | cut -f1)
+  rm -rf "$sp"/volcengine* "$sp"/volcengine_python_sdk-*.dist-info
+  find "$sp" -mindepth 2 -type d \( -name tests -o -name test \) -prune -exec rm -rf {} +
+  echo "left out $((before - $(du -sm "$stage" | cut -f1))) MB"
+
   log "gateway code and skills"
   rm -rf "$out/python" "$out/backend" "$out/skills"
   mkdir -p "$out/backend" "$out/skills"

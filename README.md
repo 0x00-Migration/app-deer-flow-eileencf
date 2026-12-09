@@ -6,6 +6,16 @@
 
 ## 评审速查
 
+**验收时怎么填模型**（DeerFlow 要一个支持工具调用的、OpenAI 兼容的对话接口；包里不带模型）：装好后，在终端运行下面一行，换成你的接口地址（写到 `/v1` 为止）和模型名，接口要密钥就在最后加第三个参数。打开 DeerFlow 之前或之后运行都可以；DeerFlow 正开着的话，运行完关掉它的窗口再打开。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/0x00-Migration/app-deer-flow-eileencf/main/scripts/set-model.sh | sh -s -- http://192.168.1.20:8000/v1 qwen3-32b
+```
+
+它改的是 `~/.local/share/acde/apps/deer-flow/config.yaml` 里 `models:` 下 `name: default` 那段的 `base_url`、`model`、`api_key` 三行（还没打开过时先按包里的模板写出这个文件），别的不动；也可以照「配置模型」一节直接改这三行。搜索用默认的 DuckDuckGo，不用配。
+
+**还没填模型时能验什么**：不靠模型的部分照常能用——注册登录；新建对话（问题会存进左侧列表，关掉再开还在）；回形针上传、「用 DeerFlow 打开」、拖文件夹进窗口（文件附到输入框上）；窗口的「文件」菜单；导出 Markdown / JSON / Word；各页的无障碍树；总管的 `list_conversations`、`read_conversation`、`open_conversation`、`export_word`。要模型的是回答本身：提问后约 9 秒，对话里出现一行 DeerFlow 原版的英文提示「The configured LLM provider is temporarily unavailable after multiple retries…」（不弹窗、不卡住），总管的 `ask`、`analyze_files`、`follow_up` 返回 `ok: false`。（12-09 在 CES 版镜像上用模板里的占位地址实测。）
+
 装好、填好模型（「怎么装」「配置模型」两节，约 5 分钟）后，按下表逐条看；每条的详细步骤和实测记录在后面对应的节里。准备：在「文档」里放一个 `sales.csv`（三个城市 10 月的销售额）和一个 PDF。
 
 | 项 | 做什么 | 应该看到 |
@@ -59,17 +69,17 @@ curl -fsSL https://raw.githubusercontent.com/0x00-Migration/app-deer-flow-eileen
 
 ## 配置模型
 
-DeerFlow 需要一个**支持工具调用**（function calling）的、OpenAI 兼容的对话接口：vLLM、llama.cpp 的 `llama-server`、Ollama 的 `/v1`、LM Studio，或者在线服务都可以。包里不带模型，第一次打开后 `config.yaml` 里是占位的地址，这时对话会报连不上。
+DeerFlow 需要一个**支持工具调用**（function calling）的、OpenAI 兼容的对话接口：vLLM、llama.cpp 的 `llama-server`、Ollama 的 `/v1`、LM Studio，或者在线服务都可以。包里不带模型；没填模型就打开的话，`config.yaml` 里是占位的地址，对话会报连不上。
 
-先打开 DeerFlow 一次（让它写出 `config.yaml`），然后在终端里运行（换成你的地址、模型名和密钥，没有密钥就省掉第三个参数）：
+在终端里运行（换成你的地址、模型名和密钥，没有密钥就省掉第三个参数；打开 DeerFlow 之前或之后运行都可以）：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/0x00-Migration/app-deer-flow-eileencf/main/scripts/set-model.sh | sh -s -- http://192.168.1.20:8000/v1 qwen3-32b
 ```
 
-脚本找到 `config.yaml`，只改里面 `default` 这个模型的三行（`base_url`、`model`、`api_key`），原文件留一份 `config.yaml.bak`，再试着访问一次这个地址的 `/models`，告诉你通不通、模型名在不在列表里。**改完关掉 DeerFlow 的窗口再打开**，新模型才生效。
+脚本找到 `config.yaml`，只改里面 `default` 这个模型的三行（`base_url`、`model`、`api_key`），原文件留一份 `config.yaml.bak`，再试着访问一次这个地址的 `/models`，告诉你通不通、模型名在不在列表里。还没打开过 DeerFlow 时，脚本先按安装包里的模板写出 `config.yaml`（就是第一次打开时会写的那份），放在「数据在哪」表里的两个目录（DeerFlow 用哪个看镜像，另一个用不到），再改这三行。**DeerFlow 正开着的话，改完关掉它的窗口再打开**，新模型才生效。
 
-也可以直接用文本编辑器改「数据在哪」里那个 `config.yaml`，`models:` 下面第一段就是：
+也可以直接用文本编辑器改「数据在哪」里那个 `config.yaml`（先打开 DeerFlow 一次让它写出来），`models:` 下面第一段就是：
 
 ```yaml
   - name: default
@@ -82,6 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/0x00-Migration/app-deer-flow-eileen
 
 - 地址要从 DeerFlow 的沙箱里能访问到。模型跑在别的机器上就写那台机器的局域网地址；跑在同一台机器上时，用本机的局域网地址比 `127.0.0.1` 稳妥（应用在自己的沙箱里运行，`127.0.0.1` 是否指向本机没有实测）。
 - 实测用的模型：局域网里一台 DGX Spark 上 llama.cpp 的 `llama-server` 提供的 `Qwen3.8-27B-Uncensored`（27B，支持工具调用）。小模型能聊天，但多步研究、写代码这类任务里工具调用容易出错。
+- 「先填模型、再第一次打开」12-09 在 CES 版镜像（ces.7）上实测过：DeerFlow 的配置还没写出时运行上面那行，脚本按模板写出 `config.yaml` 并填好模型、`/models` 能通；再从启动器打开，DeerFlow 用这份配置启动（7.1 秒就绪，数据在 `apps/deer-flow`），`acdev action deer-flow ask` 问一句，26 秒拿到模型的回答。
 - 要加更多模型、换搜索服务（默认是 DuckDuckGo，不要密钥；网页正文抓取默认走 Jina AI Reader），按 `config.yaml` 里 DeerFlow 自己的注释改，改完同样关掉再开。
 
 ## 怎么用

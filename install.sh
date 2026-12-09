@@ -78,7 +78,7 @@ elif [ -f "$local_package" ]; then
 elif [ -n "$local_package" ]; then
   echo "$local_package: no such package directory or .tar.gz" >&2; exit 1
 else
-  echo "Downloading DeerFlow ($version, about 500 MB)"
+  echo "Downloading DeerFlow ($version, about 385 MB)"
   download "$base/$asset" "$tmp/$asset"
   download "$base/$asset.sha256" "$tmp/$asset.sha256"
   (cd "$tmp" && sha256sum -c "$asset.sha256" >/dev/null) || { echo "checksum mismatch: the download is damaged; run again" >&2; exit 1; }

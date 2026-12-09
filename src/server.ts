@@ -364,7 +364,7 @@ function redirect(response: http.ServerResponse, location: string, pageLoad: boo
 
 /**
  * What is added to each page, for the Dopame OS window (acde 1.1), which differs from a browser in
- * five ways that DeerFlow's pages run into:
+ * six ways that DeerFlow's pages run into:
  *
  * - It leaves the stacking context a backdrop-filter makes out of hit testing (it does draw it). The
  *   sign-in and first-account pages put an animated background (a layer over the whole page) under
@@ -388,10 +388,17 @@ function redirect(response: http.ServerResponse, location: string, pageLoad: boo
  *   TypeError ("Cannot set property startTime of #<Animation> which has only a getter"). A setter
  *   is added that does what setting it does in a browser while the animation runs: the current time
  *   becomes the timeline's time since then, times the playback rate (currentTime can be set here).
+ * - It draws everything on the processor, and the greeting of a new chat (你好，欢迎回来！) has a
+ *   gradient that moves forever (animate-aurora: text clipped to a moving background). Redrawing
+ *   it kept the window's web thread at about 56% of a core for as long as the page was open, and
+ *   the first open after a start was then often met with the system's 「DeerFlow 没有响应」. The
+ *   window also draws the clipped background's edges as two lines. The greeting is plain text, in
+ *   the page's colour, and stands still.
  */
 const shim = Buffer.from(
   '<style data-dopame-os>[class*="mask-[url(/images/deer.svg)]"]{pointer-events:none}' +
-    '[data-radix-scroll-area-viewport]>div{display:block!important}</style>' +
+    '[data-radix-scroll-area-viewport]>div{display:block!important}' +
+    '.animate-aurora{animation:none!important;background:none!important;-webkit-text-fill-color:currentColor!important;color:inherit!important}</style>' +
     '<script data-dopame-os>(function(){' +
     'if(!("adoptedStyleSheets" in Document.prototype))Object.defineProperty(Document.prototype,"adoptedStyleSheets",{configurable:true,' +
     'get:function(){return this.__dopameSheets||(this.__dopameSheets=[])},set:function(v){this.__dopameSheets=v}});' +
@@ -686,16 +693,21 @@ function respond(socket: net.Socket, status: string, type: string, body: string,
 
 /** A page shown while the engine starts; it loads itself again until DeerFlow answers. */
 function startingPage(socket: net.Socket, request: string) {
+  const ZH = ['DeerFlow 正在启动…', '约 10–20 秒。']
+  const EN = ['Starting DeerFlow…', 'About 10 to 20 seconds.']
   const zh = /^accept-language:\s*zh/im.test(request)
-  const [title, detail] = zh
-    ? ['DeerFlow 正在启动…', '约 10–20 秒。']
-    : ['Starting DeerFlow…', 'About 10 to 20 seconds.']
+  const [title, detail] = zh ? ZH : EN
+  // Dopame's window sends no Accept-Language, so the page also goes by the window's own language.
+  const pick = `if(/^zh/i.test(navigator.language||'')){document.documentElement.lang='zh';` +
+    `document.querySelector('h1').textContent=${JSON.stringify(ZH[0])};` +
+    `document.querySelector('main p').textContent=${JSON.stringify(ZH[1])};` +
+    `document.querySelector('[role=progressbar]').setAttribute('aria-label',${JSON.stringify(ZH[0])})}`
   respond(socket, '503 Service Unavailable', 'text/html', `<!doctype html>
 <html lang="${zh ? 'zh' : 'en'}"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
 <title>DeerFlow</title>
 <style>${pageStyle}</style></head>
 <body><main><div class="spinner" role="progressbar" aria-label="${title}"></div><h1>${title}</h1><p>${detail}</p></main>
-<script>window.__dopameStarting=true;setInterval(() => { if (!window.__dopameBusy) location.reload() }, 2000)</script>${startingScripts()}</body></html>`, 'retry-after: 2\r\n')
+<script>${pick};window.__dopameStarting=true;setInterval(() => { if (!window.__dopameBusy) location.reload() }, 2000)</script>${startingScripts()}</body></html>`, 'retry-after: 2\r\n')
 }
 
 /**
